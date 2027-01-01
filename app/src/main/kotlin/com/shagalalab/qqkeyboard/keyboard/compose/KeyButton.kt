@@ -6,6 +6,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -39,7 +40,10 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.findRootCoordinates
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
@@ -56,6 +60,7 @@ import com.shagalalab.qqkeyboard.keyboard.model.KeyboardHeight
 import com.shagalalab.qqkeyboard.keyboard.model.KeyType
 import com.shagalalab.qqkeyboard.keyboard.model.ShiftState
 import com.shagalalab.qqkeyboard.keyboard.theme.KeyboardDimensions
+import com.shagalalab.qqkeyboard.keyboard.theme.LocalKeyPreviewEnabled
 import com.shagalalab.qqkeyboard.keyboard.theme.LocalKeyboardBorderEnabled
 import com.shagalalab.qqkeyboard.keyboard.theme.LocalKeyboardColors
 import com.shagalalab.qqkeyboard.keyboard.theme.LocalKeyboardHeight
@@ -63,10 +68,15 @@ import com.shagalalab.qqkeyboard.keyboard.theme.toDp
 import com.shagalalab.qqkeyboard.keyboard.utils.kaaUppercase
 import kotlin.math.floor
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.filterIsInstance
 
 private const val REPEAT_INTERVAL_DELAY_MS = 50L
 private const val BUBBLE_DISMISS_MS = 500L
+// A quick tap is over before the eye catches the letter.
+private const val PREVIEW_LINGER_MS = 70L
 private const val PICKER_CANCELLED = -1
 private val BUBBLE_SHAPE = RoundedCornerShape(KeyboardDimensions.bubbleCornerRadius)
 private val PICKER_CELL_SHAPE = RoundedCornerShape(KeyboardDimensions.bubbleCellCornerRadius)
@@ -130,6 +140,21 @@ private fun Modifier.horizontalSwipe(onSwipe: (Int) -> Unit) = pointerInput(Unit
                 onSwipe(steps)
             }
         }
+    }
+}
+
+/**
+ * Moves a bubble that would stick out of the keyboard back inside: the window ends there, and
+ * whatever is outside would be cut off.
+ */
+private fun Modifier.keepInsideKeyboard() = layout { measurable, constraints ->
+    val bubble = measurable.measure(constraints)
+    layout(bubble.width, bubble.height) {
+        val position = coordinates?.positionInRoot() ?: Offset.Zero
+        val keyboardWidth = coordinates?.findRootCoordinates()?.size?.width ?: Int.MAX_VALUE
+        val x = position.x.coerceAtMost((keyboardWidth - bubble.width).toFloat()).coerceAtLeast(0f)
+        val y = position.y.coerceAtLeast(0f)
+        bubble.place((x - position.x).roundToInt(), (y - position.y).roundToInt())
     }
 }
 
@@ -216,6 +241,31 @@ fun KeyButton(
         }
     }
 
+    val label = if (isShiftActive && keyData.keyType == KeyType.CHARACTER) {
+        keyData.displayText.kaaUppercase()
+    } else {
+        keyData.displayText
+    }
+
+    // The letter shown above the finger. It is taken when the key goes down, because typing it
+    // turns shift off while the bubble is still there.
+    var previewLabel by remember { mutableStateOf<String?>(null) }
+    val currentLabel by rememberUpdatedState(label)
+    val showsPreview = LocalKeyPreviewEnabled.current && keyData.keyType == KeyType.CHARACTER
+    LaunchedEffect(interactionSource, showsPreview) {
+        previewLabel = null
+        if (!showsPreview) return@LaunchedEffect
+        interactionSource.interactions.filterIsInstance<PressInteraction>().collectLatest {
+            if (it is PressInteraction.Press) {
+                showBubble = false
+                previewLabel = currentLabel
+            } else {
+                delay(PREVIEW_LINGER_MS)
+                previewLabel = null
+            }
+        }
+    }
+
     // Auto-dismiss bubble after a short delay
     LaunchedEffect(showBubble) {
         if (showBubble) {
@@ -259,6 +309,8 @@ fun KeyButton(
 
     val swipeModifier = if (onSwipe != null) Modifier.horizontalSwipe { currentSwipe?.invoke(it) } else Modifier
 
+    val bubbleText = if (showBubble) bubbleLabel else previewLabel
+
     // Outer box: full allocated width and height (including the inter-row gap absorbed via
     // top/bottomTouchPadding) — this is the touch target.
     // Inner box: inset by keyHorizontalPadding on each side and by the touch paddings top/bottom
@@ -267,6 +319,8 @@ fun KeyButton(
     // is no dead zone between keys, while the visual gaps are preserved via the inner insets.
     Box(
         modifier = modifier
+            // In the top row the bubble may have to cover the key, and then the next one as well.
+            .zIndex(if (bubbleText != null) 1f else 0f)
             .height(keyHeight + topTouchPadding + bottomTouchPadding)
             .let { m ->
                 if (swipeKeys != null && swipeLetter != null) {
@@ -279,22 +333,27 @@ fun KeyButton(
                         interactionSource = interactionSource,
                         indication = null,
                         onClick = { onKeyClick(keyData.code) },
-                        onLongClick = {
-                            when {
-                                keyData.code == "BACKSPACE" -> isLongPressing = true
-                                // Nothing is committed yet — the picker waits for the release.
-                                // The tick stands in for the key press feedback the user would
-                                // otherwise have felt at this point.
-                                hasPicker -> {
-                                    isPickerOpen = true
-                                    onAlternateHighlight?.invoke()
-                                }
-                                else -> {
-                                    alternates.firstOrNull()?.let { alternate ->
-                                        bubbleLabel = if (isShiftActive) alternate.kaaUppercase() else alternate
-                                        showBubble = true
+                        // A long click replaces the click, so a key with nothing to offer on a
+                        // long press must not have one: it types its letter however long it is held.
+                        onLongClick = if (onKeyLongPress == null) null else {
+                            {
+                                previewLabel = null
+                                when {
+                                    keyData.code == "BACKSPACE" -> isLongPressing = true
+                                    // Nothing is committed yet — the picker waits for the release.
+                                    // The tick stands in for the key press feedback the user would
+                                    // otherwise have felt at this point.
+                                    hasPicker -> {
+                                        isPickerOpen = true
+                                        onAlternateHighlight?.invoke()
                                     }
-                                    onKeyLongPress?.invoke(alternates.firstOrNull() ?: keyData.code)
+                                    else -> {
+                                        alternates.firstOrNull()?.let { alternate ->
+                                            bubbleLabel = if (isShiftActive) alternate.kaaUppercase() else alternate
+                                            showBubble = true
+                                        }
+                                        onKeyLongPress(alternates.firstOrNull() ?: keyData.code)
+                                    }
                                 }
                             }
                         }
@@ -351,11 +410,7 @@ fun KeyButton(
                 }
                 keyData.displayText.isNotEmpty() -> {
                     Text(
-                        text = if (isShiftActive && keyData.keyType == KeyType.CHARACTER) {
-                            keyData.displayText.kaaUppercase()
-                        } else {
-                            keyData.displayText
-                        },
+                        text = label,
                         color = contentColor,
                         fontSize = when (keyData.keyType) {
                             KeyType.CHARACTER -> if (isLandscape) KeyboardDimensions.characterKeyFontSizeLandscape else KeyboardDimensions.characterKeyFontSize
@@ -391,15 +446,16 @@ fun KeyButton(
             }
         }
 
-        // Long-press bubble: floats above the key, drawn over the row above via
-        // negative offset. Compose Column paints rows in order so this row draws
-        // on top of the previous row — no Popup/separate window needed.
-        if (showBubble && bubbleLabel.isNotEmpty()) {
+        // Bubble with the pressed letter, or with the alternate a long press has typed: floats
+        // above the key, drawn over the row above via negative offset. Compose Column paints rows
+        // in order so this row draws on top of the previous row — no Popup/separate window needed.
+        if (!bubbleText.isNullOrEmpty()) {
             Box(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .offset(x = keyCenterOffset, y = -(keyHeight + KeyboardDimensions.bubbleVerticalOffset))
-                    .zIndex(1f)
+                    .wrapContentWidth(unbounded = true)
+                    .keepInsideKeyboard()
                     .defaultMinSize(minWidth = keyHeight)
                     .height(keyHeight)
                     .shadow(KeyboardDimensions.bubbleShadowElevation, BUBBLE_SHAPE)
@@ -408,9 +464,9 @@ fun KeyButton(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = bubbleLabel,
+                    text = bubbleText,
                     color = colors.keyContent,
-                    fontSize = if (isLandscape) KeyboardDimensions.bubbleFontSizeLandscape else KeyboardDimensions.bubbleFontSize,
+                    fontSize = if (isLandscape) KeyboardDimensions.previewFontSizeLandscape else KeyboardDimensions.previewFontSize,
                     fontWeight = FontWeight.Normal,
                     maxLines = 1
                 )

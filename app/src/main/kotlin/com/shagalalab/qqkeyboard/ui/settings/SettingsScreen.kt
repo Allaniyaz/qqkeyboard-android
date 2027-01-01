@@ -62,6 +62,7 @@ fun SettingsScreen(
     var vibrationEnabled by remember { mutableStateOf(preferences.vibrationEnabled) }
     var selectedTheme by remember { mutableStateOf(preferences.selectedTheme) }
     var keyBorderEnabled by remember { mutableStateOf(preferences.keyBorderEnabled) }
+    var keyPreviewEnabled by remember { mutableStateOf(preferences.keyPreviewEnabled) }
     var autoCapEnabled by remember { mutableStateOf(preferences.autoCapEnabled) }
     var autoSpaceAfterPunctuation by remember { mutableStateOf(preferences.autoSpaceAfterPunctuation) }
     var autoRemoveSpaceBeforePunctuation by remember { mutableStateOf(preferences.autoRemoveSpaceBeforePunctuation) }
@@ -203,7 +204,7 @@ fun SettingsScreen(
             Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
                 SegmentedListItem(
                     onClick = onThemeSelectionClick,
-                    shapes = ListItemDefaults.segmentedShapes(0, 5),
+                    shapes = ListItemDefaults.segmentedShapes(0, 6),
                     supportingContent = { Text(selectedTheme) },
                     trailingContent = {
                         Icon(painter = painterResource(R.drawable.chevron_right_24px), contentDescription = null)
@@ -214,7 +215,7 @@ fun SettingsScreen(
                 }
                 SegmentedListItem(
                     onClick = onKeyboardHeightClick,
-                    shapes = ListItemDefaults.segmentedShapes(1, 5),
+                    shapes = ListItemDefaults.segmentedShapes(1, 6),
                     supportingContent = {
                         Text(
                             when (keyboardHeight) {
@@ -236,7 +237,7 @@ fun SettingsScreen(
                         keyBorderEnabled = !keyBorderEnabled
                         preferences.keyBorderEnabled = keyBorderEnabled
                     },
-                    shapes = ListItemDefaults.segmentedShapes(2, 5),
+                    shapes = ListItemDefaults.segmentedShapes(2, 6),
                     trailingContent = {
                         Switch(checked = keyBorderEnabled, onCheckedChange = null)
                     },
@@ -245,8 +246,22 @@ fun SettingsScreen(
                     Text(stringResource(R.string.settings_key_border))
                 }
                 SegmentedListItem(
+                    onClick = {
+                        keyPreviewEnabled = !keyPreviewEnabled
+                        preferences.keyPreviewEnabled = keyPreviewEnabled
+                    },
+                    shapes = ListItemDefaults.segmentedShapes(3, 6),
+                    supportingContent = { Text(stringResource(R.string.settings_key_preview_desc)) },
+                    trailingContent = {
+                        Switch(checked = keyPreviewEnabled, onCheckedChange = null)
+                    },
+                    colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
+                ) {
+                    Text(stringResource(R.string.settings_key_preview))
+                }
+                SegmentedListItem(
                     onClick = onSuggestionStripClick,
-                    shapes = ListItemDefaults.segmentedShapes(3, 5),
+                    shapes = ListItemDefaults.segmentedShapes(4, 6),
                     supportingContent = {
                         Text(
                             if (suggestionStripEnabled) stringResource(R.string.settings_suggestion_strip_on)
@@ -262,7 +277,7 @@ fun SettingsScreen(
                 }
                 SegmentedListItem(
                     onClick = onTopRowModeClick,
-                    shapes = ListItemDefaults.segmentedShapes(4, 5),
+                    shapes = ListItemDefaults.segmentedShapes(5, 6),
                     supportingContent = {
                         Text(
                             when (topRowMode) {

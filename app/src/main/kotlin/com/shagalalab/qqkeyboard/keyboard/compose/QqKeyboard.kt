@@ -23,6 +23,7 @@ import com.shagalalab.qqkeyboard.keyboard.model.KeyboardHeight
 import com.shagalalab.qqkeyboard.keyboard.model.KeyboardLayout
 import com.shagalalab.qqkeyboard.keyboard.model.KeyboardPanel
 import com.shagalalab.qqkeyboard.keyboard.theme.KeyboardDimensions
+import com.shagalalab.qqkeyboard.keyboard.theme.LocalKeyPreviewEnabled
 import com.shagalalab.qqkeyboard.keyboard.theme.LocalKeyboardBorderEnabled
 import com.shagalalab.qqkeyboard.keyboard.theme.LocalKeyboardColors
 import com.shagalalab.qqkeyboard.keyboard.theme.LocalKeyboardHeight
@@ -45,6 +46,7 @@ fun QqKeyboard(
         LocalKeyboardColors provides viewModel.currentTheme.resolvedColors(isSystemInDarkTheme()),
         LocalKeyboardHeight provides effectiveKeyboardHeight,
         LocalKeyboardBorderEnabled provides viewModel.keyBorderEnabled,
+        LocalKeyPreviewEnabled provides viewModel.showsKeyPreview,
     ) {
         val colors = LocalKeyboardColors.current
         val keyHeight = LocalKeyboardHeight.current.toDp()

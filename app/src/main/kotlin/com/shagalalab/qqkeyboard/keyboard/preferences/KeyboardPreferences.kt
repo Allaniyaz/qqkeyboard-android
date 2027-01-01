@@ -123,6 +123,10 @@ class KeyboardPreferences(context: Context) {
         get() = prefs.getBoolean(KEY_KEY_BORDER, true)
         set(value) { prefs.edit { putBoolean(KEY_KEY_BORDER, value) } }
 
+    var keyPreviewEnabled: Boolean
+        get() = prefs.getBoolean(KEY_KEY_PREVIEW, true)
+        set(value) { prefs.edit { putBoolean(KEY_KEY_PREVIEW, value) } }
+
     var suggestionStripEnabled: Boolean
         get() = prefs.getBoolean(KEY_SUGGESTION_STRIP, true)
         set(value) { prefs.edit { putBoolean(KEY_SUGGESTION_STRIP, value) } }
@@ -236,6 +240,7 @@ class KeyboardPreferences(context: Context) {
         private const val KEY_DOUBLE_SPACE_PERIOD = "double_space_period"
         private const val KEY_KEYBOARD_HEIGHT = "keyboard_height"
         private const val KEY_KEY_BORDER = "key_border_enabled"
+        private const val KEY_KEY_PREVIEW = "key_preview_enabled"
         private const val KEY_SUGGESTION_STRIP = "suggestion_strip_enabled"
         private const val KEY_SWIPE_TYPING = "swipe_typing_enabled"
         private const val KEY_LAST_CAPTURED_CLIP_TIME = "last_captured_clip_time"

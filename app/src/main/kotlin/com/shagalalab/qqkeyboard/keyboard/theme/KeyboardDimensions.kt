@@ -41,7 +41,9 @@ object KeyboardDimensions {
     val secondaryLabelEndPadding = 5.dp
     val secondaryLabelTopPadding = 3.dp
 
-    // --- Bubble (long-press popup) ---
+    // --- Bubble (pressed key and long-press popup) ---
+    val previewFontSize = 32.sp
+    val previewFontSizeLandscape = 24.sp
     val bubbleFontSize = 26.sp
     val bubbleFontSizeLandscape = 22.sp
     val bubbleVerticalOffset = 6.dp

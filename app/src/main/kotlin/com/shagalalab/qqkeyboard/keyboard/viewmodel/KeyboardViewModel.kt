@@ -72,6 +72,7 @@ class KeyboardViewModel : ViewModel() {
         private set
 
     private var swipeTypingEnabled by mutableStateOf(true)
+    private var keyPreviewEnabled by mutableStateOf(true)
 
     var isPasswordField by mutableStateOf(false)
         private set
@@ -93,6 +94,14 @@ class KeyboardViewModel : ViewModel() {
      */
     val isSpecialLayout: Boolean
         get() = isPasswordField || keyboardState.layout in SPECIAL_LAYOUTS
+
+    /**
+     * Whether a pressed key shows its letter above the finger. Never for passwords, where someone
+     * could read it over the user's shoulder, and not on number pads, whose keys are wide enough
+     * to see past the finger.
+     */
+    val showsKeyPreview: Boolean
+        get() = keyPreviewEnabled && !isSpecialLayout
 
     /** Whether words can be typed by sliding a finger over the letters. */
     val canSwipe: Boolean
@@ -193,6 +202,7 @@ class KeyboardViewModel : ViewModel() {
             topRowMode = prefs.topRowMode
             keyboardHeight = prefs.keyboardHeight
             keyBorderEnabled = prefs.keyBorderEnabled
+            keyPreviewEnabled = prefs.keyPreviewEnabled
             suggestionStripEnabled = prefs.suggestionStripEnabled
             swipeTypingEnabled = prefs.swipeTypingEnabled
         }

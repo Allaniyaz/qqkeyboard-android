@@ -181,6 +181,9 @@ val LocalKeyboardColors = staticCompositionLocalOf { KeyboardThemes.Light.colors
 val LocalKeyboardHeight = staticCompositionLocalOf { KeyboardHeight.DEFAULT }
 val LocalKeyboardBorderEnabled = staticCompositionLocalOf { true }
 
+/** Whether a pressed key shows its letter above the finger. */
+val LocalKeyPreviewEnabled = staticCompositionLocalOf { false }
+
 fun KeyboardHeight.toDp(): Dp = when (this) {
     KeyboardHeight.SHORT -> KeyboardDimensions.keyHeightShort
     KeyboardHeight.DEFAULT -> KeyboardDimensions.keyHeightDefault
