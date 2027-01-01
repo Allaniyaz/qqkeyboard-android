@@ -96,6 +96,22 @@ class KeyboardViewModel : ViewModel() {
     val clipboardEnabled: Boolean
         get() = suggestionStripEnabled && !isSpecialLayout
 
+    /**
+     * True while the focused field holds something secret: a password, a PIN, or anything typed in
+     * an incognito window.
+     *
+     * Deliberately not based on [isPasswordField], which is also true for web address fields: the
+     * platform uses the same value for "address" in text fields and "password" in number fields.
+     */
+    private val isPrivateField: Boolean
+        get() = !isSuggestionsAllowed() || keyboardState.layout == KeyboardLayout.NUMBER_PASSWORD
+
+    /**
+     * Copy time of a clip recorded while the keyboard was hidden. It counts as harmless only once
+     * the keyboard has opened in an ordinary field; see [onClipboardChanged].
+     */
+    private var unconfirmedClipTime: Long? = null
+
     private var inputConnection: InputConnection? = null
     private var editorInfo: EditorInfo? = null
 
@@ -500,10 +516,22 @@ class KeyboardViewModel : ViewModel() {
      * The service has already filtered on what it can see of the clip itself (text type, not marked
      * sensitive); what is checked here is the context we are pasting into — a field that opts out
      * of personalised learning, or one that hides the strip, must not leave a trail behind.
+     *
+     * Not every password manager marks what it copies, so a clip whose first stop is a private
+     * field is taken to be a secret and stays out of the history for good. With the keyboard hidden
+     * there is no field to judge by: the clip is recorded, and taken back if the keyboard then
+     * opens in a private field.
      */
     fun onClipboardChanged(text: String, copiedAt: Long) {
+        val isKeyboardOpen = inputConnection != null
+        if (isKeyboardOpen && isPrivateField) {
+            if (copiedAt == unconfirmedClipTime) forgetClip(copiedAt)
+            preferences?.lastCapturedClipTime = copiedAt
+            return
+        }
         if (!clipboardEnabled || !isSuggestionsAllowed()) return
         val repo = clipboardRepository ?: return
+        unconfirmedClipTime = if (isKeyboardOpen) null else copiedAt
         // The system clipboard keeps its content, and we read it each time the keyboard opens.
         // Taking the same copy twice would bring back a clip the user has since deleted.
         if (copiedAt == preferences?.lastCapturedClipTime) return
@@ -562,6 +590,12 @@ class KeyboardViewModel : ViewModel() {
             withContext(Dispatchers.IO) { repo.delete(clip.id) }
             refreshClips()
         }
+    }
+
+    private fun forgetClip(copiedAt: Long) {
+        val repo = clipboardRepository ?: return
+        unconfirmedClipTime = null
+        viewModelScope.launch(Dispatchers.IO) { repo.forget(copiedAt) }
     }
 
     private suspend fun refreshClips() {

@@ -119,6 +119,11 @@ class ClipboardDatabase(context: Context) : SQLiteOpenHelper(context, "clipboard
         writableDatabase.delete(TABLE, "id = ?", arrayOf(id.toString()))
     }
 
+    /** Drops the clip copied at [copiedAt], unless the user has pinned it. */
+    fun forget(copiedAt: Long) {
+        writableDatabase.delete(TABLE, "pinned = 0 AND copied_at = ?", arrayOf(copiedAt.toString()))
+    }
+
     fun clearAll() {
         writableDatabase.delete(TABLE, null, null)
     }

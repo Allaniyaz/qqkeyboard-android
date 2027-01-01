@@ -31,6 +31,9 @@ class ClipboardRepository(context: Context) {
     fun delete(id: Long) = db.delete(id)
 
     // Blocking — call from IO dispatcher
+    fun forget(copiedAt: Long) = db.forget(copiedAt)
+
+    // Blocking — call from IO dispatcher
     fun clearAll() = db.clearAll()
 
     // Blocking — call from IO dispatcher
