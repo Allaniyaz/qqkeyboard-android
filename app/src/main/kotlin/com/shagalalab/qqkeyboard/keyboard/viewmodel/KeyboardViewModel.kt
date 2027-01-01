@@ -163,6 +163,9 @@ class KeyboardViewModel : ViewModel() {
     /** The punctuation typed last, together with the space that was added to it automatically. */
     private var lastAutoSpaced: String? = null
 
+    /** Whether the word before the punctuation at the cursor was learned before the punctuation was typed. */
+    private var isMarkedWordLearned = false
+
     private var shortcuts: Map<String, String> = emptyMap()
 
     /** What the last key press put in place of the text before it, which backspace can still take back. */
@@ -220,6 +223,15 @@ class KeyboardViewModel : ViewModel() {
         private val OPENING_PUNCTUATION = setOf('(', '[', '"', '«', '„', '“', '—', '–')
         private val PUNCTUATION_BEFORE_SPACE = setOf(",", ".", "?", "!", "…", ";", ":", "»", "”", ")")
         private val PUNCTUATION_AUTO_SPACE = PUNCTUATION_BEFORE_SPACE + setOf("—")
+        private val SENTENCE_ENDS = setOf('.', '!', '?', '…', '\n')
+        private val SUBMIT_ACTIONS = setOf(
+            EditorInfo.IME_ACTION_GO,
+            EditorInfo.IME_ACTION_SEARCH,
+            EditorInfo.IME_ACTION_SEND,
+            EditorInfo.IME_ACTION_NEXT,
+            EditorInfo.IME_ACTION_PREVIOUS,
+            EditorInfo.IME_ACTION_DONE,
+        )
         private val SPECIAL_LAYOUTS = setOf(
             KeyboardLayout.NUMBER_PAD,
             KeyboardLayout.NUMBER_PASSWORD,
@@ -286,6 +298,7 @@ class KeyboardViewModel : ViewModel() {
             lastReplacement = null
             undoneRespelling = null
             lastAutoSpaced = null
+            isMarkedWordLearned = false
             expandedWord = null
             offeredClip = null
             passedOverClipTime = null
@@ -381,30 +394,23 @@ class KeyboardViewModel : ViewModel() {
                 }
                 "ENTER" -> {
                     acceptSwipe()
-                    learnCurrentWord(getCurrentWord())
-                    editorInfo?.let { info ->
-                        val imeAction = info.imeOptions and (EditorInfo.IME_MASK_ACTION or EditorInfo.IME_FLAG_NO_ENTER_ACTION)
-                        when (imeAction) {
-                            EditorInfo.IME_ACTION_GO,
-                            EditorInfo.IME_ACTION_SEARCH,
-                            EditorInfo.IME_ACTION_SEND,
-                            EditorInfo.IME_ACTION_NEXT,
-                            EditorInfo.IME_ACTION_PREVIOUS,
-                            EditorInfo.IME_ACTION_DONE -> {
-                                ic.performEditorAction(imeAction)
-                            }
-                            else -> {
-                                ic.commitText("\n", 1)
-                                updateShiftForCursor()
-                            }
-                        }
-                    } ?: run {
-                        ic.commitText("\n", 1)
+                    val action = enterAction()
+                    val ending = if (action == null) "\n" else ""
+                    val isExpanded = isMessage(action) && expandFinishedShortcut(ic, ending)
+                    if (!isExpanded) {
+                        if (isMessage(action)) lastReplacement = restoreDiacritics(ic, ending)
+                        finishWord(ic)
+                    }
+                    if (action != null) {
+                        ic.performEditorAction(action)
+                    } else {
+                        if (!isExpanded) ic.commitText(ending, 1)
                         updateShiftForCursor()
                     }
                     feedbackManager?.playReturnFeedback()
                     lastCommittedWord = ""
                     lastCommittedChar = "\n"
+                    suggestionJob?.cancel()
                     suggestions = emptyList()
                 }
                 "SPACE" -> {
@@ -426,8 +432,7 @@ class KeyboardViewModel : ViewModel() {
                         return
                     }
                     lastReplacement = restoreDiacritics(ic, ending = " ")
-                    val committedWord = getCurrentWord()
-                    learnCurrentWord(committedWord)
+                    val isWordFinished = finishWord(ic)
                     if ((preferences?.doubleSpacePeriodEnabled ?: true) && hasJustTypedSpace(ic) &&
                         lastReplacement == null
                     ) {
@@ -447,8 +452,7 @@ class KeyboardViewModel : ViewModel() {
                     }
                     feedbackManager?.playSpacebarFeedback()
                     lastCommittedChar = " "
-                    if (committedWord.isNotEmpty()) {
-                        lastCommittedWord = committedWord
+                    if (isWordFinished) {
                         updateSuggestions()
                     } else {
                         acceptSwipe()
@@ -505,13 +509,16 @@ class KeyboardViewModel : ViewModel() {
                     val committedText = if (addSpace) "$textToCommit " else textToCommit
                     if (addSpace) lastAutoSpaced = committedText
                     // With a space right before, the word has been through this already.
-                    if (!removeSpace && expandShortcutBeforePunctuation(ic, textToCommit, committedText)) {
+                    if (!removeSpace && textToCommit in PUNCTUATION_BEFORE_SPACE && expandFinishedShortcut(ic, committedText)) {
                         feedbackManager?.playKeyPressFeedback()
                         return
                     }
                     if (addSpace && !removeSpace) {
                         lastReplacement = restoreDiacritics(ic, ending = committedText)
+                        finishWord(ic)
                     }
+                    if (addSpace && textToCommit.single() in SENTENCE_ENDS) lastCommittedWord = ""
+                    isMarkedWordLearned = textToCommit in PUNCTUATION_BEFORE_SPACE && (removeSpace || isMarkedWordLearned)
                     ic.beginBatchEdit()
                     if (removeSpace) ic.deleteSurroundingText(1, 0)
                     ic.commitText(committedText, 1)
@@ -537,12 +544,30 @@ class KeyboardViewModel : ViewModel() {
      */
     private fun hasJustTypedSpace(ic: InputConnection): Boolean = lastCommittedChar == " " && ic.isPrecededBy(" ")
 
+    /** What Enter does in this field, or null if it starts a new line. */
+    private fun enterAction(): Int? {
+        val options = editorInfo?.imeOptions ?: return null
+        return (options and (EditorInfo.IME_MASK_ACTION or EditorInfo.IME_FLAG_NO_ENTER_ACTION))
+            .takeIf { it in SUBMIT_ACTIONS }
+    }
+
     /**
-     * Expands the shortcut that [mark] directly follows, as in "as!", and types [ending] after it.
-     * A full stop is also part of web and email addresses, where nothing should be expanded.
+     * Whether Enter, performing [action], ends a piece of writing, whose last word is then corrected
+     * as by a space. What the other actions submit is as often a login or a search query, and it is
+     * gone before the user can see that it was changed.
      */
-    private fun expandShortcutBeforePunctuation(ic: InputConnection, mark: String, ending: String): Boolean {
-        if (mark !in PUNCTUATION_BEFORE_SPACE || isAddressField() || !isAtWordEnd(ic)) return false
+    private fun isMessage(action: Int?): Boolean {
+        val inputType = editorInfo?.inputType ?: return false
+        return inputType and InputType.TYPE_MASK_CLASS == InputType.TYPE_CLASS_TEXT &&
+            (action == null || action == EditorInfo.IME_ACTION_SEND)
+    }
+
+    /**
+     * Expands the shortcut before the cursor, which [ending] is about to finish, as in "as!". Unlike
+     * a space, a full stop can also be part of an address, where nothing should be expanded.
+     */
+    private fun expandFinishedShortcut(ic: InputConnection, ending: String): Boolean {
+        if (isAddressField() || !isAtWordEnd(ic)) return false
         val typed = getCurrentWord()
         val textBefore = ic.getTextBeforeCursor(typed.length + 1, 0) ?: return false
         val charBefore = textBefore.dropLast(typed.length).lastOrNull()
@@ -594,6 +619,27 @@ class KeyboardViewModel : ViewModel() {
         )
     }
 
+    /**
+     * Learns the word that has just been finished, which punctuation may follow already, and keeps
+     * it for predicting the next one. Returns whether there was a word.
+     */
+    private fun finishWord(ic: InputConnection): Boolean {
+        val isLearned = isMarkedWordLearned
+        isMarkedWordLearned = false
+        val word = getCurrentWord()
+        if (word.isNotEmpty()) {
+            learnCurrentWord(word)
+            lastCommittedWord = word
+            return true
+        }
+        val textBefore = ic.getTextBeforeCursor(WORD_CONTEXT_LENGTH, 0) ?: return false
+        val (markedWord, marks) = FINISHED_WORD.find(textBefore)?.destructured ?: return false
+        val isExpansion = markedWord == expandedWord
+        if (!isLearned && !isExpansion) learnCurrentWord(markedWord)
+        lastCommittedWord = if (isExpansion || marks.any { it in SENTENCE_ENDS }) "" else markedWord
+        return true
+    }
+
     /** Whether the cursor follows a whole word. A selection is about to be replaced. */
     private fun isAtWordEnd(ic: InputConnection): Boolean = ic.getSelectedText(0).isNullOrEmpty() &&
         ic.getTextAfterCursor(1, 0)?.firstOrNull()?.isLetterOrDigit() != true
@@ -611,7 +657,7 @@ class KeyboardViewModel : ViewModel() {
         ic.endBatchEdit()
         if (replacement.respelledWord != null) {
             undoneRespelling = replacement
-            lastCommittedWord = replacement.respelledWord
+            lastCommittedWord = if (replacement.typed.any { it in SENTENCE_ENDS }) "" else replacement.respelledWord
         }
         return true
     }
@@ -653,6 +699,7 @@ class KeyboardViewModel : ViewModel() {
         lastReplacement = null
         undoneRespelling = null
         lastAutoSpaced = null
+        isMarkedWordLearned = false
         lastCommittedWord = ""
         lastCommittedChar = ""
         suggestionJob?.cancel()
@@ -722,11 +769,7 @@ class KeyboardViewModel : ViewModel() {
         val charBefore = ic.getTextBeforeCursor(1, 0)?.lastOrNull()
         val needsSpace = charBefore != null &&
             (charBefore.isLetterOrDigit() || charBefore.toString() in PUNCTUATION_BEFORE_SPACE)
-        if (needsSpace) {
-            val typedWord = getCurrentWord()
-            learnCurrentWord(typedWord)
-            lastCommittedWord = typedWord
-        }
+        if (needsSpace && !finishWord(ic)) lastCommittedWord = ""
 
         val word = words.first()
         // The shift key was set for the text as it stands. With a space added to "jol.", a new
@@ -940,15 +983,10 @@ class KeyboardViewModel : ViewModel() {
     }
 
     /**
-     * Web addresses get suggestions but are not learned from: their pieces, such as "www" and
-     * "com", are not words and would only crowd out real ones.
+     * Web and email addresses get suggestions but are not learned from: their pieces, such as "www"
+     * and "com", are not words and would only crowd out real ones.
      */
-    private fun isLearningAllowed(): Boolean {
-        if (!isSuggestionsAllowed()) return false
-        val inputType = editorInfo?.inputType ?: return true
-        return inputType and InputType.TYPE_MASK_CLASS != InputType.TYPE_CLASS_TEXT ||
-            inputType and InputType.TYPE_MASK_VARIATION != InputType.TYPE_TEXT_VARIATION_URI
-    }
+    private fun isLearningAllowed(): Boolean = isSuggestionsAllowed() && !isAddressField()
 
     /** Whether typed text may be changed. Addresses, user names and the like are meant to the letter. */
     private fun isCorrectionAllowed(): Boolean {
