@@ -160,6 +160,9 @@ class KeyboardViewModel : ViewModel() {
     private var lastCommittedWord: String = ""
     private var lastCommittedChar: String = ""
 
+    /** The punctuation typed last, together with the space that was added to it automatically. */
+    private var lastAutoSpaced: String? = null
+
     private var shortcuts: Map<String, String> = emptyMap()
 
     /** What the last key press put in place of the text before it, which backspace can still take back. */
@@ -229,9 +232,9 @@ class KeyboardViewModel : ViewModel() {
         )
         private val DEFAULT_SUGGESTIONS_LATIN = listOf("men", "sálem", "sen")
         private val DEFAULT_SUGGESTIONS_CYRILLIC = listOf("мен", "сәлем", "сен")
-        private val PERIOD_SPACE_PATTERN = Regex("""\.\s+$""")
-        private val EXCLAMATION_SPACE_PATTERN = Regex("""!\s+$""")
-        private val QUESTION_SPACE_PATTERN = Regex("""\?\s+$""")
+
+        /** Punctuation that no full stop can follow, so a double space stays one. */
+        private val MARK_AND_SPACE = Regex("""[.!?…,;:—–]\s+$""")
     }
 
     fun initialize(context: Context) {
@@ -282,6 +285,7 @@ class KeyboardViewModel : ViewModel() {
             lastCommittedChar = ""
             lastReplacement = null
             undoneRespelling = null
+            lastAutoSpaced = null
             expandedWord = null
             offeredClip = null
             passedOverClipTime = null
@@ -343,8 +347,10 @@ class KeyboardViewModel : ViewModel() {
         val previousReplacement = lastReplacement
         val undone = undoneRespelling
         undoneRespelling = null
+        val autoSpaced = lastAutoSpaced
         if (key !in MODE_KEYS) {
             lastReplacement = null
+            lastAutoSpaced = null
             passOverClip()
         }
         inputConnection?.let { ic ->
@@ -409,6 +415,12 @@ class KeyboardViewModel : ViewModel() {
                         updateSuggestions()
                         return
                     }
+                    if (autoSpaced != null && ic.isPrecededBy(autoSpaced)) {
+                        // Pressed out of habit: the space is there already.
+                        lastReplacement = previousReplacement
+                        feedbackManager?.playSpacebarFeedback()
+                        return
+                    }
                     if (expandShortcut(ic, getCurrentWord(), ending = " ")) {
                         feedbackManager?.playSpacebarFeedback()
                         return
@@ -420,18 +432,13 @@ class KeyboardViewModel : ViewModel() {
                         lastReplacement == null
                     ) {
                         val contextBefore = ic.getTextBeforeCursor(30, 0)?.toString() ?: ""
-                        when {
-                            PERIOD_SPACE_PATTERN.containsMatchIn(contextBefore) ||
-                            EXCLAMATION_SPACE_PATTERN.containsMatchIn(contextBefore) ||
-                            QUESTION_SPACE_PATTERN.containsMatchIn(contextBefore) -> {
-                                ic.commitText(" ", 1)
-                            }
-                            else -> {
-                                ic.beginBatchEdit()
-                                ic.deleteSurroundingText(1, 0)
-                                ic.commitText(". ", 1)
-                                ic.endBatchEdit()
-                            }
+                        if (MARK_AND_SPACE.containsMatchIn(contextBefore)) {
+                            ic.commitText(" ", 1)
+                        } else {
+                            ic.beginBatchEdit()
+                            ic.deleteSurroundingText(1, 0)
+                            ic.commitText(". ", 1)
+                            ic.endBatchEdit()
                         }
                         updateShiftForCursor()
                     } else {
@@ -496,6 +503,7 @@ class KeyboardViewModel : ViewModel() {
                     val addSpace = (preferences?.autoSpaceAfterPunctuation ?: false) &&
                         textToCommit in PUNCTUATION_AUTO_SPACE
                     val committedText = if (addSpace) "$textToCommit " else textToCommit
+                    if (addSpace) lastAutoSpaced = committedText
                     // With a space right before, the word has been through this already.
                     if (!removeSpace && expandShortcutBeforePunctuation(ic, textToCommit, committedText)) {
                         feedbackManager?.playKeyPressFeedback()
@@ -644,6 +652,7 @@ class KeyboardViewModel : ViewModel() {
         acceptSwipe()
         lastReplacement = null
         undoneRespelling = null
+        lastAutoSpaced = null
         lastCommittedWord = ""
         lastCommittedChar = ""
         suggestionJob?.cancel()
