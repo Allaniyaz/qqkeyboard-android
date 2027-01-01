@@ -10,7 +10,6 @@
 .externalNativeBuild
 .cxx
 local.properties
-/app/src/main/assets/seed.db
 /app/src/main/seed.db
 /app/release
 /scripts/texts/

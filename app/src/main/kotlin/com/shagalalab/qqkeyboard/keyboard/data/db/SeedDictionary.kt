@@ -2,20 +2,39 @@ package com.shagalalab.qqkeyboard.keyboard.data.db
 
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
+import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
 
 class SeedDictionary(context: Context) {
+
+    private companion object {
+        /**
+         * Takes the prefix, and the prefix followed by [LAST_CHAR]. Unlike LIKE, which ignores case,
+         * a range can use the index; the dictionary is too big to read through on every key press.
+         */
+        const val STARTS_WITH = "(word >= ? AND word < ?)"
+
+        /** Sorts after every character that can occur in a word. */
+        const val LAST_CHAR = '\uFFFF'
+    }
 
     private val db: SQLiteDatabase?
 
     init {
         db = try {
             val dbFile = context.getDatabasePath("seed.db")
-            if (!dbFile.exists()) {
+            // An update of the app may bring a newer dictionary, so the copy made by the previous
+            // version has to be replaced.
+            val installedAt = context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime
+            if (!dbFile.exists() || dbFile.lastModified() < installedAt) {
                 dbFile.parentFile?.mkdirs()
+                // Copied under another name first: an interrupted copy must not pass for a whole one.
+                val partFile = File(dbFile.path + ".part")
                 context.assets.open("seed.db").use { input ->
-                    FileOutputStream(dbFile).use { input.copyTo(it) }
+                    FileOutputStream(partFile).use { input.copyTo(it) }
                 }
+                if (!partFile.renameTo(dbFile)) throw IOException("Could not replace $dbFile")
             }
             SQLiteDatabase.openDatabase(dbFile.path, null, SQLiteDatabase.OPEN_READONLY)
         } catch (e: Exception) {
@@ -27,8 +46,11 @@ class SeedDictionary(context: Context) {
         val database = db ?: return emptyList()
         val result = mutableListOf<Pair<String, Int>>()
         database.rawQuery(
-            "SELECT word, frequency FROM seed_words WHERE word LIKE ? AND script = ? ORDER BY frequency DESC LIMIT ?",
-            arrayOf("$prefix%", script, limit.toString())
+            """
+            SELECT word, frequency FROM seed_words WHERE script = ? AND $STARTS_WITH
+            ORDER BY frequency DESC, length(word) LIMIT ?
+            """,
+            arrayOf(script, prefix, prefix + LAST_CHAR, limit.toString())
         ).use { cursor ->
             while (cursor.moveToNext()) {
                 result.add(cursor.getString(0) to cursor.getInt(1))
@@ -41,10 +63,10 @@ class SeedDictionary(context: Context) {
         val database = db ?: return emptyList()
         if (prefixes.isEmpty()) return emptyList()
         val result = mutableListOf<Pair<String, Int>>()
-        val placeholders = prefixes.joinToString(" OR ") { "word LIKE ?" }
-        val args = (prefixes.map { "$it%" } + listOf(script, limit.toString())).toTypedArray()
+        val conditions = prefixes.joinToString(" OR ") { "(script = ? AND $STARTS_WITH)" }
+        val args = (prefixes.flatMap { listOf(script, it, it + LAST_CHAR) } + limit.toString()).toTypedArray()
         database.rawQuery(
-            "SELECT word, frequency FROM seed_words WHERE ($placeholders) AND script = ? ORDER BY frequency DESC LIMIT ?",
+            "SELECT word, frequency FROM seed_words WHERE $conditions ORDER BY frequency DESC, length(word) LIMIT ?",
             args
         ).use { cursor ->
             while (cursor.moveToNext()) {

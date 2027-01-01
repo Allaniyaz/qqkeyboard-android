@@ -252,10 +252,9 @@ def write_db(
             word      TEXT,
             script    TEXT,
             frequency INTEGER DEFAULT 1,
-            PRIMARY KEY (word, script)
-        )
+            PRIMARY KEY (script, word)
+        ) WITHOUT ROWID
     """)
-    cur.execute('CREATE INDEX idx_seed_word ON seed_words(word, script)')
 
     word_rows = [
         (word, script, freq)
@@ -271,10 +270,9 @@ def write_db(
             next_word TEXT,
             script    TEXT,
             frequency INTEGER DEFAULT 1,
-            PRIMARY KEY (prefix, next_word, script)
-        )
+            PRIMARY KEY (script, prefix, next_word)
+        ) WITHOUT ROWID
     """)
-    cur.execute('CREATE INDEX idx_bigram_prefix ON bigrams(prefix, script)')
 
     bigram_rows = [
         (prefix, next_word, script, freq)
