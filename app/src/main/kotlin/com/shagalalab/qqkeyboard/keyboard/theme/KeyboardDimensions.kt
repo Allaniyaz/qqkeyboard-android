@@ -14,6 +14,7 @@ object KeyboardDimensions {
     // --- Key Heights ---
     val keyHeightShort = 40.dp
     val keyHeightDefault = 48.dp
+    val keyHeightTall = 56.dp
     val keyHeightLandscape = 32.dp
 
     // --- Key Shapes ---
@@ -79,6 +80,12 @@ object KeyboardDimensions {
     val suggestionFontSize = 18.sp
     val stripIconPadding = 4.dp
     val stripIconSize = 24.dp
+    val offeredClipCornerRadius = 16.dp
+    val offeredClipIconSize = 16.dp
+    val offeredClipIconSpacing = 6.dp
+    val offeredClipPaddingHorizontal = 12.dp
+    val offeredClipPaddingVertical = 6.dp
+    val offeredClipFontSize = 16.sp
 
     // --- Clipboard Panel ---
     const val clipboardGridColumns = 2

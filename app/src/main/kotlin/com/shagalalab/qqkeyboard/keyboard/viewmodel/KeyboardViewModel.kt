@@ -61,8 +61,7 @@ class KeyboardViewModel : ViewModel() {
     var currentTheme by mutableStateOf(KeyboardThemes.SystemAuto)
         private set
 
-    var topRowMode by mutableStateOf(TopRowMode.EXTRA_LETTERS)
-        private set
+    private var topRowMode by mutableStateOf(TopRowMode.EXTRA_LETTERS)
 
     var keyboardHeight by mutableStateOf(KeyboardHeight.DEFAULT)
         private set
@@ -106,6 +105,14 @@ class KeyboardViewModel : ViewModel() {
     val showsKeyPreview: Boolean
         get() = keyPreviewEnabled && !isSpecialLayout
 
+    /** The chosen top row. Passwords mix letters with digits, so their fields always have the digits. */
+    val visibleTopRowMode: TopRowMode
+        get() = if (isPasswordField && topRowMode == TopRowMode.EXTRA_LETTERS) {
+            TopRowMode.NUMBERS_AND_LETTERS
+        } else {
+            topRowMode
+        }
+
     /** Whether words can be typed by sliding a finger over the letters. */
     val canSwipe: Boolean
         get() = swipeTypingEnabled && !isPasswordField && currentScript() != null
@@ -130,6 +137,18 @@ class KeyboardViewModel : ViewModel() {
      */
     private var unconfirmedClipTime: Long? = null
 
+    /** Text copied a moment ago, which the strip offers to paste until something else is typed. */
+    var offeredClip by mutableStateOf<ClipItem?>(null)
+        private set
+
+    private var clipOfferEnabled = true
+
+    /** Copy time of the clip that the user typed past in this field. Another field offers it again. */
+    private var passedOverClipTime: Long? = null
+
+    /** Copy time of the clip pasted last, which is not offered any more. */
+    private var pastedClipTime: Long? = null
+
     private var inputConnection: InputConnection? = null
     private var editorInfo: EditorInfo? = null
 
@@ -150,6 +169,9 @@ class KeyboardViewModel : ViewModel() {
      * @property respelledWord the word as it was typed, if only its special letters were restored
      */
     private data class Replacement(val typed: String, val inserted: String, val respelledWord: String? = null)
+
+    /** The last word of the last expanded shortcut: the user has chosen its spelling already. */
+    private var expandedWord: String? = null
 
     private var diacriticRestorers: Map<String, DiacriticRestorer> = emptyMap()
 
@@ -179,11 +201,20 @@ class KeyboardViewModel : ViewModel() {
         private const val SENTENCE_CONTEXT_LENGTH = 50
         private const val WORD_CONTEXT_LENGTH = 100
 
+        /** How long copied text is offered in the strip. The clipboard panel keeps it for longer. */
+        private const val CLIP_OFFER_MS = 5 * 60 * 1000L
+
+        /** The keys that leave the text as it is. */
+        private val MODE_KEYS = setOf("SHIFT", "LAYOUT_SWITCH", "123", "ABC", "EMOJI", "€~\\")
+
         /**
          * A word that a space would finish, and the punctuation after it. What comes before tells
          * words from parts of addresses such as "user@site.uz"; "5-" is for numbers with an ending.
          */
         private val FINISHED_WORD = Regex("""(?:^|[\s(\["«„“—–]|\d-)(\p{L}+(?:-\p{L}+)*)([.,!?;:…)\]»”"]*)$""")
+
+        /** What a word can follow, unlike the "@" and "." in the middle of an address. */
+        private val OPENING_PUNCTUATION = setOf('(', '[', '"', '«', '„', '“', '—', '–')
         private val PUNCTUATION_BEFORE_SPACE = setOf(",", ".", "?", "!", "…", ";", ":", "»", "”", ")")
         private val PUNCTUATION_AUTO_SPACE = PUNCTUATION_BEFORE_SPACE + setOf("—")
         private val SPECIAL_LAYOUTS = setOf(
@@ -213,10 +244,12 @@ class KeyboardViewModel : ViewModel() {
                 repository = SuggestionRepository(context.applicationContext)
                 // On the main thread the startup layout is known: it is set below.
                 withContext(Dispatchers.Main) { prepareDictionary() }
-                // Purging here clears whatever expired while the keyboard was closed, so every
-                // later read is already free of stale clips.
-                clipboardRepository = ClipboardRepository(context.applicationContext).also { it.purge() }
             }
+            // Available at once, as the clipboard is read right after this.
+            val clipboard = ClipboardRepository(context.applicationContext)
+            clipboardRepository = clipboard
+            // Purging here clears whatever expired while the keyboard was closed.
+            viewModelScope.launch(Dispatchers.IO) { clipboard.purge() }
         }
         preferences?.let { prefs ->
             feedbackManager?.refreshSettings(prefs)
@@ -229,6 +262,7 @@ class KeyboardViewModel : ViewModel() {
             suggestionStripEnabled = prefs.suggestionStripEnabled
             swipeTypingEnabled = prefs.swipeTypingEnabled
             restoreDiacriticsEnabled = prefs.restoreDiacriticsEnabled
+            clipOfferEnabled = prefs.clipOfferEnabled
         }
         // Loaded every time the keyboard opens, to pick up edits made in the settings.
         viewModelScope.launch {
@@ -248,6 +282,9 @@ class KeyboardViewModel : ViewModel() {
             lastCommittedChar = ""
             lastReplacement = null
             undoneRespelling = null
+            expandedWord = null
+            offeredClip = null
+            passedOverClipTime = null
         }
     }
 
@@ -304,9 +341,12 @@ class KeyboardViewModel : ViewModel() {
 
     fun onKeyPressed(key: String) {
         val previousReplacement = lastReplacement
-        lastReplacement = null
         val undone = undoneRespelling
         undoneRespelling = null
+        if (key !in MODE_KEYS) {
+            lastReplacement = null
+            passOverClip()
+        }
         inputConnection?.let { ic ->
             if (undone?.respelledWord != null && key != "BACKSPACE" && ic.isPrecededBy(undone.typed)) {
                 keepSpelling(undone.respelledWord)
@@ -369,14 +409,14 @@ class KeyboardViewModel : ViewModel() {
                         updateSuggestions()
                         return
                     }
-                    if (expandShortcut(ic, getCurrentWord())) {
+                    if (expandShortcut(ic, getCurrentWord(), ending = " ")) {
                         feedbackManager?.playSpacebarFeedback()
                         return
                     }
                     lastReplacement = restoreDiacritics(ic, ending = " ")
                     val committedWord = getCurrentWord()
                     learnCurrentWord(committedWord)
-                    if ((preferences?.doubleSpacePeriodEnabled ?: true) && lastCommittedChar == " " &&
+                    if ((preferences?.doubleSpacePeriodEnabled ?: true) && hasJustTypedSpace(ic) &&
                         lastReplacement == null
                     ) {
                         val contextBefore = ic.getTextBeforeCursor(30, 0)?.toString() ?: ""
@@ -452,22 +492,22 @@ class KeyboardViewModel : ViewModel() {
                         key.kaaLowercase()
                     }
                     val removeSpace = (preferences?.autoRemoveSpaceBeforePunctuation ?: true) &&
-                        textToCommit in PUNCTUATION_BEFORE_SPACE && lastCommittedChar == " "
+                        textToCommit in PUNCTUATION_BEFORE_SPACE && hasJustTypedSpace(ic)
                     val addSpace = (preferences?.autoSpaceAfterPunctuation ?: false) &&
                         textToCommit in PUNCTUATION_AUTO_SPACE
+                    val committedText = if (addSpace) "$textToCommit " else textToCommit
                     // With a space right before, the word has been through this already.
+                    if (!removeSpace && expandShortcutBeforePunctuation(ic, textToCommit, committedText)) {
+                        feedbackManager?.playKeyPressFeedback()
+                        return
+                    }
                     if (addSpace && !removeSpace) {
-                        lastReplacement = restoreDiacritics(ic, ending = "$textToCommit ")
+                        lastReplacement = restoreDiacritics(ic, ending = committedText)
                     }
-                    if (removeSpace || addSpace) {
-                        ic.beginBatchEdit()
-                        if (removeSpace) ic.deleteSurroundingText(1, 0)
-                        ic.commitText(textToCommit, 1)
-                        if (addSpace) ic.commitText(" ", 1)
-                        ic.endBatchEdit()
-                    } else {
-                        ic.commitText(textToCommit, 1)
-                    }
+                    ic.beginBatchEdit()
+                    if (removeSpace) ic.deleteSurroundingText(1, 0)
+                    ic.commitText(committedText, 1)
+                    ic.endBatchEdit()
                     lastCommittedChar = if (addSpace) " " else textToCommit
                     feedbackManager?.playKeyPressFeedback()
 
@@ -483,19 +523,41 @@ class KeyboardViewModel : ViewModel() {
         }
     }
 
-    /** Replaces [typed] with the full text if it is a shortcut; returns whether it was. */
-    private fun expandShortcut(ic: InputConnection, typed: String): Boolean {
+    /**
+     * Whether the last thing typed is the space before the cursor. The cursor may have been moved
+     * since, by a tap in the text.
+     */
+    private fun hasJustTypedSpace(ic: InputConnection): Boolean = lastCommittedChar == " " && ic.isPrecededBy(" ")
+
+    /**
+     * Expands the shortcut that [mark] directly follows, as in "as!", and types [ending] after it.
+     * A full stop is also part of web and email addresses, where nothing should be expanded.
+     */
+    private fun expandShortcutBeforePunctuation(ic: InputConnection, mark: String, ending: String): Boolean {
+        if (mark !in PUNCTUATION_BEFORE_SPACE || isAddressField() || !isAtWordEnd(ic)) return false
+        val typed = getCurrentWord()
+        val textBefore = ic.getTextBeforeCursor(typed.length + 1, 0) ?: return false
+        val charBefore = textBefore.dropLast(typed.length).lastOrNull()
+        if (charBefore != null && !charBefore.isWhitespace() && charBefore !in OPENING_PUNCTUATION) return false
+        return expandShortcut(ic, typed, ending)
+    }
+
+    /**
+     * Replaces [typed] with the full text and [ending] if it is a shortcut; returns whether it was.
+     */
+    private fun expandShortcut(ic: InputConnection, typed: String, ending: String): Boolean {
         if (!isSuggestionsAllowed()) return false
         val text = shortcuts[typed.kaaLowercase()] ?: return false
-        val expansion = Replacement(typed = "$typed ", inserted = "$text ")
+        val expansion = Replacement(typed = typed + ending, inserted = text + ending)
         ic.beginBatchEdit()
         ic.deleteSurroundingText(typed.length, 0)
         ic.commitText(expansion.inserted, 1)
         ic.endBatchEdit()
         lastReplacement = expansion
+        expandedWord = FINISHED_WORD.find(text)?.groupValues?.get(1)
         // Neither the shortcut nor its text says anything about which words follow each other.
         lastCommittedWord = ""
-        lastCommittedChar = " "
+        lastCommittedChar = ending.takeLast(1)
         updateShiftForCursor()
         updateSuggestions()
         return true
@@ -507,12 +569,10 @@ class KeyboardViewModel : ViewModel() {
      * was left as it is.
      */
     private fun restoreDiacritics(ic: InputConnection, ending: String): Replacement? {
-        if (!isCorrectionAllowed()) return null
-        // A selection is about to be replaced, and a space inside a word does not finish it.
-        if (!ic.getSelectedText(0).isNullOrEmpty()) return null
-        if (ic.getTextAfterCursor(1, 0)?.firstOrNull()?.isLetterOrDigit() == true) return null
+        if (!isCorrectionAllowed() || !isAtWordEnd(ic)) return null
         val textBefore = ic.getTextBeforeCursor(WORD_CONTEXT_LENGTH, 0) ?: return null
         val (word, punctuation) = FINISHED_WORD.find(textBefore)?.destructured ?: return null
+        if (word == expandedWord) return null
         val restored = diacriticRestorers[word.detectScript()]?.restore(word) ?: return null
 
         ic.beginBatchEdit()
@@ -525,6 +585,10 @@ class KeyboardViewModel : ViewModel() {
             respelledWord = word,
         )
     }
+
+    /** Whether the cursor follows a whole word. A selection is about to be replaced. */
+    private fun isAtWordEnd(ic: InputConnection): Boolean = ic.getSelectedText(0).isNullOrEmpty() &&
+        ic.getTextAfterCursor(1, 0)?.firstOrNull()?.isLetterOrDigit() != true
 
     /**
      * Puts back what was typed before [replacement], unless the text has changed since. The space
@@ -641,6 +705,7 @@ class KeyboardViewModel : ViewModel() {
     }
 
     private fun typeSwipedWord(ic: InputConnection, words: List<String>, script: String) {
+        passOverClip()
         acceptSwipe()
         lastReplacement = null
 
@@ -701,6 +766,7 @@ class KeyboardViewModel : ViewModel() {
         getTextBeforeCursor(text.length, 0)?.toString() == text
 
     fun onBackspaceRepeat() {
+        passOverClip()
         lastSwipe = null
         inputConnection?.let { ic ->
             val selectedText = ic.getSelectedText(0)
@@ -762,15 +828,35 @@ class KeyboardViewModel : ViewModel() {
         unconfirmedClipTime = if (isKeyboardOpen) null else copiedAt
         // The system clipboard keeps its content, and we read it each time the keyboard opens.
         // Taking the same copy twice would bring back a clip the user has since deleted.
-        if (copiedAt == preferences?.lastCapturedClipTime) return
-        preferences?.lastCapturedClipTime = copiedAt
+        val isNew = copiedAt != preferences?.lastCapturedClipTime
+        if (isNew) preferences?.lastCapturedClipTime = copiedAt
         viewModelScope.launch {
-            withContext(Dispatchers.IO) { repo.capture(text, copiedAt) }
+            if (isNew) withContext(Dispatchers.IO) { repo.capture(text, copiedAt) }
+            if (isKeyboardOpen) offerClip(copiedAt)
             // Copying with the panel already open is ordinary — the text being copied is in the
             // field right above it. The panel loads its list when it opens, so without this the new
             // clip only turns up after closing and reopening it.
             if (keyboardState.panel == KeyboardPanel.CLIPBOARD) refreshClips()
         }
+    }
+
+    /**
+     * Offers the clip copied at [copiedAt] in the strip if that was a moment ago. Only what is in
+     * the history is offered, so neither a secret nor a clip the user has deleted comes up.
+     */
+    private suspend fun offerClip(copiedAt: Long) {
+        val repo = clipboardRepository ?: return
+        val ic = inputConnection
+        if (!clipOfferEnabled || System.currentTimeMillis() - copiedAt !in 0..CLIP_OFFER_MS) return
+        val clip = withContext(Dispatchers.IO) { repo.clipCopiedAt(copiedAt) }
+        // Another field may have been opened, or something typed, in the meantime.
+        if (inputConnection !== ic || copiedAt == passedOverClipTime || copiedAt == pastedClipTime) return
+        offeredClip = clip
+    }
+
+    private fun passOverClip() {
+        passedOverClipTime = offeredClip?.copiedAt ?: return
+        offeredClip = null
     }
 
     fun toggleEmoji() {
@@ -797,6 +883,8 @@ class KeyboardViewModel : ViewModel() {
         // clips tend to be exactly the addresses and identifiers that would pollute suggestions.
         lastCommittedWord = ""
         lastCommittedChar = clip.text.takeLast(1)
+        offeredClip = null
+        pastedClipTime = clip.copiedAt
         keyboardState = keyboardState.closePanel()
         updateShiftForCursor()
         updateSuggestions()
@@ -813,6 +901,7 @@ class KeyboardViewModel : ViewModel() {
 
     fun onClipDelete(clip: ClipItem) {
         val repo = clipboardRepository ?: return
+        if (clip.id == offeredClip?.id) offeredClip = null
         feedbackManager?.playKeyPressFeedback()
         viewModelScope.launch {
             withContext(Dispatchers.IO) { repo.delete(clip.id) }
@@ -854,11 +943,16 @@ class KeyboardViewModel : ViewModel() {
 
     /** Whether typed text may be changed. Addresses, user names and the like are meant to the letter. */
     private fun isCorrectionAllowed(): Boolean {
-        if (!restoreDiacriticsEnabled || !isSuggestionsAllowed()) return false
+        if (!restoreDiacriticsEnabled || !isSuggestionsAllowed() || isAddressField()) return false
         val inputType = editorInfo?.inputType ?: return false
         return inputType and InputType.TYPE_MASK_CLASS == InputType.TYPE_CLASS_TEXT &&
-            inputType and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS == 0 &&
-            inputType and InputType.TYPE_MASK_VARIATION !in ADDRESS_VARIATIONS
+            inputType and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS == 0
+    }
+
+    private fun isAddressField(): Boolean {
+        val inputType = editorInfo?.inputType ?: return false
+        return inputType and InputType.TYPE_MASK_CLASS == InputType.TYPE_CLASS_TEXT &&
+            inputType and InputType.TYPE_MASK_VARIATION in ADDRESS_VARIATIONS
     }
 
     private fun shiftStateForWord(word: String): ShiftState {

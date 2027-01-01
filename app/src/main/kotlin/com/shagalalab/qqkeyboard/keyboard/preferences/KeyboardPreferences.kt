@@ -139,6 +139,11 @@ class KeyboardPreferences(context: Context) {
         get() = prefs.getBoolean(KEY_RESTORE_DIACRITICS, true)
         set(value) { prefs.edit { putBoolean(KEY_RESTORE_DIACRITICS, value) } }
 
+    /** Whether the suggestion strip offers to paste text that was copied a moment ago. */
+    var clipOfferEnabled: Boolean
+        get() = prefs.getBoolean(KEY_CLIP_OFFER, true)
+        set(value) { prefs.edit { putBoolean(KEY_CLIP_OFFER, value) } }
+
     /** When the clip most recently added to the clipboard history was copied. */
     var lastCapturedClipTime: Long
         get() = prefs.getLong(KEY_LAST_CAPTURED_CLIP_TIME, 0L)
@@ -248,6 +253,7 @@ class KeyboardPreferences(context: Context) {
         private const val KEY_SUGGESTION_STRIP = "suggestion_strip_enabled"
         private const val KEY_SWIPE_TYPING = "swipe_typing_enabled"
         private const val KEY_RESTORE_DIACRITICS = "restore_diacritics_enabled"
+        private const val KEY_CLIP_OFFER = "clip_offer_enabled"
         private const val KEY_LAST_CAPTURED_CLIP_TIME = "last_captured_clip_time"
         private const val KEY_VIBRATION_STRENGTH = "vibration_strength"
         private const val KEY_SOUND_VOLUME = "sound_volume"

@@ -43,6 +43,7 @@ fun KeyboardHeightScreen(
     val options = listOf(
         SelectionOption(KeyboardHeight.SHORT, stringResource(R.string.settings_height_short)),
         SelectionOption(KeyboardHeight.DEFAULT, stringResource(R.string.settings_height_default)),
+        SelectionOption(KeyboardHeight.TALL, stringResource(R.string.settings_height_tall)),
     )
 
     Scaffold(

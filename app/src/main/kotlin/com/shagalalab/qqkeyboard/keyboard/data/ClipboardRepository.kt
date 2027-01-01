@@ -11,6 +11,9 @@ class ClipboardRepository(context: Context) {
     // Blocking — call from IO dispatcher
     fun clips(): List<ClipItem> = db.clips()
 
+    // Blocking — call from IO dispatcher
+    fun clipCopiedAt(copiedAt: Long): ClipItem? = db.clips().firstOrNull { it.copiedAt == copiedAt }
+
     /**
      * Records copied text, ignoring anything not worth keeping.
      *

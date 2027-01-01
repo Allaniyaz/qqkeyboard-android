@@ -20,7 +20,7 @@ A virtual keyboard for Android with dual Latin (Q) and Cyrillic (Қ) layouts for
 - **Smart typing** — auto-capitalization, double-space to period, auto-remove space before punctuation, special letters restored as you type (salem → sálem)
 - **Adjustable feedback** — configure vibration strength and key click sound independently
 - **Key borders** — toggle key border visibility
-- **Keyboard height** — choose between Default and Short layouts
+- **Keyboard height** — choose between Short, Default and Tall layouts
 - Requires Android 8.0 (API 26) or higher
 
 ## Setup

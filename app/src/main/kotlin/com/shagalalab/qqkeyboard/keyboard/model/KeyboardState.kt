@@ -24,7 +24,7 @@ enum class DefaultLayoutMode {
     CYRILLIC
 }
 
-enum class KeyboardHeight { SHORT, DEFAULT, LANDSCAPE }
+enum class KeyboardHeight { SHORT, DEFAULT, TALL, LANDSCAPE }
 
 enum class VibrationStrength(val amplitude: Int, val durationMs: Long) {
     LIGHT(80, 18L),

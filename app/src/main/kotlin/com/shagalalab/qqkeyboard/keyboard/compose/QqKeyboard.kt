@@ -56,7 +56,7 @@ fun QqKeyboard(
                 .fillMaxWidth()
                 .background(colors.keyboardBackground)
         ) {
-            val topRowMode = viewModel.topRowMode
+            val topRowMode = viewModel.visibleTopRowMode
             val switchButtonText = viewModel.getLayoutSwitchButtonText()
             val bottomRowCommaKey = viewModel.bottomRowCommaKey
 
@@ -111,6 +111,8 @@ fun QqKeyboard(
                             onEmojiToggle = viewModel::toggleEmoji,
                             onClipboardToggle = viewModel::toggleClipboard,
                             shiftState = viewModel.suggestionShiftState,
+                            offeredClip = viewModel.offeredClip,
+                            onOfferedClipClick = viewModel::onClipSelected,
                         )
                     }
 

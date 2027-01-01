@@ -187,5 +187,6 @@ val LocalKeyPreviewEnabled = staticCompositionLocalOf { false }
 fun KeyboardHeight.toDp(): Dp = when (this) {
     KeyboardHeight.SHORT -> KeyboardDimensions.keyHeightShort
     KeyboardHeight.DEFAULT -> KeyboardDimensions.keyHeightDefault
+    KeyboardHeight.TALL -> KeyboardDimensions.keyHeightTall
     KeyboardHeight.LANDSCAPE -> KeyboardDimensions.keyHeightLandscape
 }

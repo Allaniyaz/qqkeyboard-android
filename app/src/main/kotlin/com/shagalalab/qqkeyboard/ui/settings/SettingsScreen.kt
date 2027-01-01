@@ -69,6 +69,7 @@ fun SettingsScreen(
     var doubleSpacePeriodEnabled by remember { mutableStateOf(preferences.doubleSpacePeriodEnabled) }
     var restoreDiacriticsEnabled by remember { mutableStateOf(preferences.restoreDiacriticsEnabled) }
     var swipeTypingEnabled by remember { mutableStateOf(preferences.swipeTypingEnabled) }
+    var clipOfferEnabled by remember { mutableStateOf(preferences.clipOfferEnabled) }
 
     Scaffold(
         topBar = {
@@ -94,7 +95,7 @@ fun SettingsScreen(
             Column(modifier = Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
                 SegmentedListItem(
                     onClick = onDefaultLayoutClick,
-                    shapes = ListItemDefaults.segmentedShapes(0, 9),
+                    shapes = ListItemDefaults.segmentedShapes(0, 10),
                     supportingContent = {
                         Text(
                             when (defaultLayoutMode) {
@@ -116,7 +117,7 @@ fun SettingsScreen(
                         autoCapEnabled = !autoCapEnabled
                         preferences.autoCapEnabled = autoCapEnabled
                     },
-                    shapes = ListItemDefaults.segmentedShapes(1, 9),
+                    shapes = ListItemDefaults.segmentedShapes(1, 10),
                     trailingContent = {
                         Switch(checked = autoCapEnabled, onCheckedChange = null)
                     },
@@ -129,7 +130,7 @@ fun SettingsScreen(
                         autoSpaceAfterPunctuation = !autoSpaceAfterPunctuation
                         preferences.autoSpaceAfterPunctuation = autoSpaceAfterPunctuation
                     },
-                    shapes = ListItemDefaults.segmentedShapes(2, 9),
+                    shapes = ListItemDefaults.segmentedShapes(2, 10),
                     trailingContent = {
                         Switch(checked = autoSpaceAfterPunctuation, onCheckedChange = null)
                     },
@@ -142,7 +143,7 @@ fun SettingsScreen(
                         autoRemoveSpaceBeforePunctuation = !autoRemoveSpaceBeforePunctuation
                         preferences.autoRemoveSpaceBeforePunctuation = autoRemoveSpaceBeforePunctuation
                     },
-                    shapes = ListItemDefaults.segmentedShapes(3, 9),
+                    shapes = ListItemDefaults.segmentedShapes(3, 10),
                     trailingContent = {
                         Switch(checked = autoRemoveSpaceBeforePunctuation, onCheckedChange = null)
                     },
@@ -155,7 +156,7 @@ fun SettingsScreen(
                         doubleSpacePeriodEnabled = !doubleSpacePeriodEnabled
                         preferences.doubleSpacePeriodEnabled = doubleSpacePeriodEnabled
                     },
-                    shapes = ListItemDefaults.segmentedShapes(4, 9),
+                    shapes = ListItemDefaults.segmentedShapes(4, 10),
                     trailingContent = {
                         Switch(checked = doubleSpacePeriodEnabled, onCheckedChange = null)
                     },
@@ -168,7 +169,7 @@ fun SettingsScreen(
                         restoreDiacriticsEnabled = !restoreDiacriticsEnabled
                         preferences.restoreDiacriticsEnabled = restoreDiacriticsEnabled
                     },
-                    shapes = ListItemDefaults.segmentedShapes(5, 9),
+                    shapes = ListItemDefaults.segmentedShapes(5, 10),
                     supportingContent = { Text(stringResource(R.string.settings_restore_diacritics_desc)) },
                     trailingContent = {
                         Switch(checked = restoreDiacriticsEnabled, onCheckedChange = null)
@@ -182,7 +183,7 @@ fun SettingsScreen(
                         swipeTypingEnabled = !swipeTypingEnabled
                         preferences.swipeTypingEnabled = swipeTypingEnabled
                     },
-                    shapes = ListItemDefaults.segmentedShapes(6, 9),
+                    shapes = ListItemDefaults.segmentedShapes(6, 10),
                     supportingContent = { Text(stringResource(R.string.settings_swipe_typing_desc)) },
                     trailingContent = {
                         Switch(checked = swipeTypingEnabled, onCheckedChange = null)
@@ -192,8 +193,22 @@ fun SettingsScreen(
                     Text(stringResource(R.string.settings_swipe_typing))
                 }
                 SegmentedListItem(
+                    onClick = {
+                        clipOfferEnabled = !clipOfferEnabled
+                        preferences.clipOfferEnabled = clipOfferEnabled
+                    },
+                    shapes = ListItemDefaults.segmentedShapes(7, 10),
+                    supportingContent = { Text(stringResource(R.string.settings_clip_offer_desc)) },
+                    trailingContent = {
+                        Switch(checked = clipOfferEnabled, onCheckedChange = null)
+                    },
+                    colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
+                ) {
+                    Text(stringResource(R.string.settings_clip_offer))
+                }
+                SegmentedListItem(
                     onClick = onDictionaryClick,
-                    shapes = ListItemDefaults.segmentedShapes(7, 9),
+                    shapes = ListItemDefaults.segmentedShapes(8, 10),
                     supportingContent = { Text(stringResource(R.string.settings_dictionary_desc)) },
                     trailingContent = {
                         Icon(painter = painterResource(R.drawable.chevron_right_24px), contentDescription = null)
@@ -204,7 +219,7 @@ fun SettingsScreen(
                 }
                 SegmentedListItem(
                     onClick = onShortcutsClick,
-                    shapes = ListItemDefaults.segmentedShapes(8, 9),
+                    shapes = ListItemDefaults.segmentedShapes(9, 10),
                     supportingContent = { Text(stringResource(R.string.settings_shortcuts_desc)) },
                     trailingContent = {
                         Icon(painter = painterResource(R.drawable.chevron_right_24px), contentDescription = null)
@@ -236,6 +251,7 @@ fun SettingsScreen(
                             when (keyboardHeight) {
                                 KeyboardHeight.SHORT -> stringResource(R.string.settings_height_short)
                                 KeyboardHeight.DEFAULT -> stringResource(R.string.settings_height_default)
+                                KeyboardHeight.TALL -> stringResource(R.string.settings_height_tall)
                                 KeyboardHeight.LANDSCAPE -> stringResource(R.string.settings_height_default)
                             }
                         )

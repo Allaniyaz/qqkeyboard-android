@@ -15,6 +15,7 @@
     <string name="clipboard_empty">Kóshirilgen tekstler joq</string>
     <string name="clipboard_hint">Kóshirilgen tekst usı jerde bir saat saqlanadı</string>
     <string name="cd_clipboard">Almasıw buferi</string>
+    <string name="cd_paste">Qoyıw</string>
     <string name="clip_pin">Bekitiw</string>
     <string name="clip_unpin">Bekitiwdi biykarlaw</string>
     <string name="clip_delete">Óshiriw</string>
@@ -53,9 +54,9 @@
     <!-- Help Screen — Settings section -->
     <string name="help_settings_title">Sazlawlar</string>
     <string name="help_settings_input_title">Kiritiw</string>
-    <string name="help_settings_input_description">Tiykarǵı jazıw túri — hár klaviatura ashılǵanda qaysı jazıwdı (latın yaki kirill) kórsetiwdi belgileydi. «Aqırǵı paydalanılǵanı» tańlansa, klaviatura eń sońǵı márte qaysı jazıwdı paydalanǵan bolsa, sonı ashadı.\n\nAvtomatikalıq bas hárip — gáp aqırındaǵı irkilis belgileri (., !, ?) qoyılǵannan keyin, avtomat túrde bas háripke ótedi.\n\nIrkilis belgilerinen keyin avtomatikalıq probel — belgili bir irkilis belgilerinen keyin avtomat túrde probel qaldıradı.\n\nIrkilis belgileri aldındaǵı probeldi avtomat túrde óshiriw — artıqsha boslıq payda bolmawı ushın, irkilis belgileri aldındaǵı probeldi avtomat túrde óshiredi.\n\nQos probel noqatqa aylanadı — probel izbe-iz eki ret basılǵanda, ol noqat hám probelge aylanadı. Bul gáplerdi tez hám qolay juwmaqlawǵa járdem beredi.\n\nArnawlı háriplerdi avtomat qoyıw — sózdi ápiwayı háripler menen jazıp, probel basqanıńızda, arnawlı háripler ózi qoyıladı: salem → sálem. Biykarlaw ushın sol waqıttıń ózinde Backspace klavishasın basıń. Jazıwdı dawam etseńiz, bul sóz «Jeke sózlik»ke qosıladı hám qaytıp ózgertilmeydi.\n\nSırǵıtıp jazıw — barmaqtı sózdiń háriplerinen úzbey júrgizip, kóteriń: sóz ózi jazıladı. Uqsas sózler usınıslar panelinde kórinedi. Nadurıs sózdi Backspace klavishası tolıǵı menen óshiredi.\n\nQısqartpalar — jiyi jazatuǵın tekstlerge qısqartpa beriń: onı jazıp, probel basqanıńızda, ol tolıq tekstke aylanadı. Biykarlaw ushın sol waqıttıń ózinde Backspace klavishasın basıń.</string>
+    <string name="help_settings_input_description">Tiykarǵı jazıw túri — hár klaviatura ashılǵanda qaysı jazıwdı (latın yaki kirill) kórsetiwdi belgileydi. «Aqırǵı paydalanılǵanı» tańlansa, klaviatura eń sońǵı márte qaysı jazıwdı paydalanǵan bolsa, sonı ashadı.\n\nAvtomatikalıq bas hárip — gáp aqırındaǵı irkilis belgileri (., !, ?) qoyılǵannan keyin, avtomat túrde bas háripke ótedi.\n\nIrkilis belgilerinen keyin avtomatikalıq probel — belgili bir irkilis belgilerinen keyin avtomat túrde probel qaldıradı.\n\nIrkilis belgileri aldındaǵı probeldi avtomat túrde óshiriw — artıqsha boslıq payda bolmawı ushın, irkilis belgileri aldındaǵı probeldi avtomat túrde óshiredi.\n\nQos probel noqatqa aylanadı — probel izbe-iz eki ret basılǵanda, ol noqat hám probelge aylanadı. Bul gáplerdi tez hám qolay juwmaqlawǵa járdem beredi.\n\nArnawlı háriplerdi avtomat qoyıw — sózdi ápiwayı háripler menen jazıp, probel basqanıńızda, arnawlı háripler ózi qoyıladı: salem → sálem. Biykarlaw ushın sol waqıttıń ózinde Backspace klavishasın basıń. Jazıwdı dawam etseńiz, bul sóz «Jeke sózlik»ke qosıladı hám qaytıp ózgertilmeydi.\n\nSırǵıtıp jazıw — barmaqtı sózdiń háriplerinen úzbey júrgizip, kóteriń: sóz ózi jazıladı. Uqsas sózler usınıslar panelinde kórinedi. Nadurıs sózdi Backspace klavishası tolıǵı menen óshiredi.\n\nKóshirilgen tekstti usınıs etiw — tekst kóshirilgennen keyin, ol bes minut dawamında usınıslar panelinde kórinip turadı: qoyıw ushın ústine basıń. Jazıwdı baslasańız, usınıs jasırınadı.\n\nQısqartpalar — jiyi jazatuǵın tekstlerge qısqartpa beriń: onı jazıp, probel yaki irkilis belgisin basqanıńızda, ol tolıq tekstke aylanadı. Biykarlaw ushın sol waqıttıń ózinde Backspace klavishasın basıń.</string>
     <string name="help_settings_appearance_title">Sırtqı kórinis</string>
-    <string name="help_settings_appearance_description">Tema — klaviaturanıń reń temasın tańlaw.\n\nKlaviatura biyikligi — klaviatura ólshemin standart yaki pás etip sazlań.\n\nKlavisha fonı — klavishalar fonın kórsetiw yaki jasırıp qoyıw ushın qollanıladı.\n\nBasılǵan háripti kórsetiw — basılǵan hárip barmaqtıń ústinde úlkeyip kórinedi. Parol jazılatuǵın orınlarda kórsetilmeydi.\n\nJoqarǵı qatar — bul orında arnawlı háripler (á, ǵ, ú, ń, ı, ó) yaki cifrlar (1–9, 0) turıwın belgileń. Cifrlar qatarı tańlanǵanda, arnawlı háripler uzaq basıp turıw arqalı shaqırıladı. Ekewi birge tańlanǵanda, cifrlar eń joqarǵı qatarda, arnawlı háripler onıń astındaǵı qatarda turadı.</string>
+    <string name="help_settings_appearance_description">Tema — klaviaturanıń reń temasın tańlaw.\n\nKlaviatura biyikligi — klaviatura ólshemin pás, standart yaki biyik etip sazlań.\n\nKlavisha fonı — klavishalar fonın kórsetiw yaki jasırıp qoyıw ushın qollanıladı.\n\nBasılǵan háripti kórsetiw — basılǵan hárip barmaqtıń ústinde úlkeyip kórinedi. Parol jazılatuǵın orınlarda kórsetilmeydi.\n\nJoqarǵı qatar — bul orında arnawlı háripler (á, ǵ, ú, ń, ı, ó) yaki cifrlar (1–9, 0) turıwın belgileń. Cifrlar qatarı tańlanǵanda, arnawlı háripler uzaq basıp turıw arqalı shaqırıladı. Ekewi birge tańlanǵanda, cifrlar eń joqarǵı qatarda, arnawlı háripler onıń astındaǵı qatarda turadı. Parol jazılatuǵın orınlarda cifrlar qatarı hár dayım kórinedi.</string>
     <string name="help_settings_feedback_title">Ses hám vibraciya</string>
     <string name="help_settings_feedback_description">Klavisha sesi — klavisha basılǵanda, shertilgen ses shıǵaradı.\n\nVibraciya — klavisha basılǵanda, vibraciya menen juwap qaytaradı.\n\nVibraciya kúshi — vibraciya kúshin tómen, ortasha yaki kúshli etip sazlaydı. Bul punkt tek vibraciya qosılıp turǵanda ǵana qollanıladı.</string>
 
@@ -76,6 +77,8 @@
     <string name="settings_restore_diacritics_desc">Probel basılǵanda: salem → sálem</string>
     <string name="settings_swipe_typing">Sırǵıtıp jazıw</string>
     <string name="settings_swipe_typing_desc">Barmaqtı háriplerden úzbey júrgizip sóz jazıw</string>
+    <string name="settings_clip_offer">Kóshirilgen tekstti usınıs etiw</string>
+    <string name="settings_clip_offer_desc">Jańa kóshirilgen tekst usınıslar panelinde shıǵadı</string>
     <string name="settings_suggestion_strip">Sózlerdi usınıs etiw</string>
     <string name="settings_suggestion_strip_on">Qosılǵan</string>
     <string name="settings_suggestion_strip_off">Óshirilgen</string>
@@ -85,6 +88,7 @@
     <string name="settings_preview">Aldın ala kóriw</string>
     <string name="settings_height_short">Pás</string>
     <string name="settings_height_default">Standart</string>
+    <string name="settings_height_tall">Biyik</string>
     <string name="settings_key_border">Klavisha fonı</string>
     <string name="settings_key_preview">Basılǵan háripti kórsetiw</string>
     <string name="settings_key_preview_desc">Basılǵan hárip barmaqtıń ústinde shıǵadı</string>
@@ -108,7 +112,7 @@
     <string name="settings_dictionary">Jeke sózlik</string>
     <string name="settings_dictionary_desc">Usınıslarda shıǵatuǵın óz sózlerińiz</string>
     <string name="settings_shortcuts">Qısqartpalar</string>
-    <string name="settings_shortcuts_desc">Qısqartpa probelden keyin tolıq tekstke aylanadı</string>
+    <string name="settings_shortcuts_desc">Qısqartpa probelden yaki irkilis belgisinen keyin tolıq tekstke aylanadı</string>
 
     <!-- Personal Dictionary Screen -->
     <string name="dictionary_search">Sóz izlew</string>
