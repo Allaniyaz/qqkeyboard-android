@@ -19,6 +19,15 @@ class UserDictionary private constructor(context: Context) : SQLiteOpenHelper(co
          */
         private const val MANUAL_BOOST = 1_000_000
 
+        /**
+         * How many times a word has to be typed before the keyboard treats it as learned. Until
+         * then it is only counted, so that a one-off typo is not offered back as a suggestion.
+         */
+        private const val LEARN_AFTER = 3
+
+        /** Matches the rows of user_words that may be shown: added by the user, or typed often enough. */
+        private const val IS_LEARNED = "(manual = 1 OR frequency >= $LEARN_AFTER)"
+
         @Volatile
         private var instance: UserDictionary? = null
 
@@ -110,7 +119,10 @@ class UserDictionary private constructor(context: Context) : SQLiteOpenHelper(co
     fun query(prefix: String, script: String, limit: Int = 10): List<Pair<String, Int>> {
         val result = mutableListOf<Pair<String, Int>>()
         readableDatabase.rawQuery(
-            "SELECT word, frequency, last_used, manual FROM user_words WHERE word LIKE ? AND script = ? ORDER BY manual DESC, frequency DESC LIMIT ?",
+            """
+            SELECT word, frequency, last_used, manual FROM user_words
+            WHERE word LIKE ? AND script = ? AND $IS_LEARNED ORDER BY manual DESC, frequency DESC LIMIT ?
+            """,
             arrayOf("$prefix%", script, limit.toString())
         ).use { cursor ->
             while (cursor.moveToNext()) {
@@ -128,7 +140,7 @@ class UserDictionary private constructor(context: Context) : SQLiteOpenHelper(co
         readableDatabase.rawQuery(
             """
             SELECT word, frequency, last_used, manual FROM user_words
-            WHERE ($placeholders) AND script = ? ORDER BY manual DESC, frequency DESC LIMIT ?
+            WHERE ($placeholders) AND script = ? AND $IS_LEARNED ORDER BY manual DESC, frequency DESC LIMIT ?
             """,
             args
         ).use { cursor ->
@@ -142,7 +154,13 @@ class UserDictionary private constructor(context: Context) : SQLiteOpenHelper(co
     fun queryBigrams(lastWord: String, script: String, limit: Int = 10): List<Pair<String, Int>> {
         val result = mutableListOf<Pair<String, Int>>()
         readableDatabase.rawQuery(
-            "SELECT next_word, frequency FROM user_bigrams WHERE prefix = ? AND script = ? ORDER BY frequency DESC LIMIT ?",
+            """
+            SELECT next_word, frequency FROM user_bigrams
+            WHERE prefix = ? AND script = ? AND EXISTS (
+                SELECT 1 FROM user_words WHERE word = next_word AND user_words.script = user_bigrams.script AND $IS_LEARNED
+            )
+            ORDER BY frequency DESC LIMIT ?
+            """,
             arrayOf(lastWord, script, limit.toString())
         ).use { cursor ->
             while (cursor.moveToNext()) {
@@ -152,6 +170,7 @@ class UserDictionary private constructor(context: Context) : SQLiteOpenHelper(co
         return result
     }
 
+    /** Counts one more use of [word]; it is suggested once the count reaches [LEARN_AFTER]. */
     fun learnWord(word: String, script: String) {
         val now = System.currentTimeMillis()
         val cv = ContentValues().apply {
@@ -191,12 +210,15 @@ class UserDictionary private constructor(context: Context) : SQLiteOpenHelper(co
         }
     }
 
-    /** Entries containing [search], or all of them if it is empty; most recently used first. */
+    /** Learned entries containing [search], or all of them if it is empty; most recently used first. */
     fun words(search: String): List<UserWord> {
         val result = mutableListOf<UserWord>()
         // instr rather than LIKE, so that "%" and "_" in the search text are not wildcards.
         readableDatabase.rawQuery(
-            "SELECT word, script, manual FROM user_words WHERE ? = '' OR instr(word, ?) > 0 ORDER BY last_used DESC, word",
+            """
+            SELECT word, script, manual FROM user_words
+            WHERE $IS_LEARNED AND (? = '' OR instr(word, ?) > 0) ORDER BY last_used DESC, word
+            """,
             arrayOf(search, search)
         ).use { cursor ->
             while (cursor.moveToNext()) {
