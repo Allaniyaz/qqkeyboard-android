@@ -504,6 +504,10 @@ class KeyboardViewModel : ViewModel() {
     fun onClipboardChanged(text: String, copiedAt: Long) {
         if (!clipboardEnabled || !isSuggestionsAllowed()) return
         val repo = clipboardRepository ?: return
+        // The system clipboard keeps its content, and we read it each time the keyboard opens.
+        // Taking the same copy twice would bring back a clip the user has since deleted.
+        if (copiedAt == preferences?.lastCapturedClipTime) return
+        preferences?.lastCapturedClipTime = copiedAt
         viewModelScope.launch {
             withContext(Dispatchers.IO) { repo.capture(text, copiedAt) }
             // Copying with the panel already open is ordinary — the text being copied is in the

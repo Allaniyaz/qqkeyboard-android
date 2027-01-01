@@ -127,6 +127,11 @@ class KeyboardPreferences(context: Context) {
         get() = prefs.getBoolean(KEY_SUGGESTION_STRIP, true)
         set(value) { prefs.edit { putBoolean(KEY_SUGGESTION_STRIP, value) } }
 
+    /** When the clip most recently added to the clipboard history was copied. */
+    var lastCapturedClipTime: Long
+        get() = prefs.getLong(KEY_LAST_CAPTURED_CLIP_TIME, 0L)
+        set(value) { prefs.edit { putLong(KEY_LAST_CAPTURED_CLIP_TIME, value) } }
+
     var vibrationStrength: VibrationStrength
         get() {
             val name = prefs.getString(KEY_VIBRATION_STRENGTH, VibrationStrength.MEDIUM.name)
@@ -228,6 +233,7 @@ class KeyboardPreferences(context: Context) {
         private const val KEY_KEYBOARD_HEIGHT = "keyboard_height"
         private const val KEY_KEY_BORDER = "key_border_enabled"
         private const val KEY_SUGGESTION_STRIP = "suggestion_strip_enabled"
+        private const val KEY_LAST_CAPTURED_CLIP_TIME = "last_captured_clip_time"
         private const val KEY_VIBRATION_STRENGTH = "vibration_strength"
         private const val KEY_SOUND_VOLUME = "sound_volume"
         private const val KEY_MIGRATION_V1_DONE = "migration_v1_done"
