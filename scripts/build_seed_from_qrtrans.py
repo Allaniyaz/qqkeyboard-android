@@ -19,7 +19,7 @@ import argparse
 import math
 import re
 import unicodedata
-from collections import Counter
+from collections import Counter, defaultdict
 from pathlib import Path
 
 from build_seed_db import write_db
@@ -34,6 +34,13 @@ SEGMENT_BREAK = re.compile(rf'[^{LETTERS}\s-]+')
 MIN_UNLISTED_COUNT = 3
 MIN_PAIR_COUNT = 2
 MAX_NEXT_WORDS = 10  # as many as the keyboard ever asks for
+
+# The usual misprint in the text has a plain letter in place of the Karakalpak one it resembles,
+# as in "калыў" for "қалыў". A word is taken for one if the proper spelling is this many times as
+# common: real words that differ in the same way, such as "соны" and "соңы", are closer together.
+TO_PLAIN_LETTERS = str.maketrans('әғқңөүўҳ', 'агкноуух')
+MISPRINT_RATIO = 5
+NOT_MISPRINTS = {'жана', 'пас', 'шок'}
 
 CYRILLIC_TO_LATIN = {
     'а': 'a', 'ә': 'á', 'б': 'b', 'в': 'v', 'г': 'g', 'ғ': 'ǵ', 'д': 'd', 'е': 'e', 'ё': 'yo',
@@ -144,7 +151,37 @@ def count_text(segments: list[list[str]], listed: set[str], russian: set[str]) -
     return words, pairs
 
 
+def find_misprints(counts: Counter, listed: set[str], trusted: set[str], russian: set[str]) -> dict[str, str]:
+    """
+    Maps misprinted words to their proper spelling. Words in [trusted] are never taken for
+    misprints, others in [listed] only if the text hardly uses them.
+    """
+    spellings_of = defaultdict(list)
+    for word in sorted(listed | set(counts)):
+        spellings_of[word.translate(TO_PLAIN_LETTERS)].append(word)
+
+    exempt = trusted | russian | NOT_MISPRINTS
+    misprints = {}
+    for spellings in spellings_of.values():
+        for word in spellings:
+            count = max(counts[word], 1)
+            if word in exempt or (word in listed and count > 1):
+                continue
+            proper = max(
+                (s for s in spellings if s != word and all(
+                    right == wrong or right.translate(TO_PLAIN_LETTERS) == wrong
+                    for right, wrong in zip(s, word)
+                )),
+                key=lambda s: counts[s],
+                default=None,
+            )
+            if proper and counts[proper] >= MISPRINT_RATIO * count:
+                misprints[word] = proper
+    return misprints
+
+
 def split_segments(text: str) -> list[list[str]]:
+    text = re.sub(f'=[{LETTERS}]+', '.', text)  # endings quoted on their own: "=дан, =ден"
     return [TOKEN.findall(segment) for segment in SEGMENT_BREAK.split(text)]
 
 
@@ -167,6 +204,7 @@ def main():
     qqen = read_rows(args.input / 'qrtrans_qqen.sql', rf'\d+, {SQL_STRING}, {SQL_STRING}')
     ruqq = read_rows(args.input / 'qrtrans_ruqq.sql', rf'{SQL_STRING}, {SQL_STRING}, \d+')
 
+    trusted = listed_words(titles)
     listed = listed_words(titles + [word for word, _ in qqen if word != 'word'])
 
     segments = []
@@ -182,6 +220,10 @@ def main():
 
     plain_counts = Counter(word for words in segments for word in words)
     russian = {word for word, count in russian_counts.items() if count > plain_counts[word]}
+
+    misprints = find_misprints(plain_counts, listed, trusted, russian)
+    listed -= misprints.keys()
+    segments = [[misprints.get(word, word) for word in words] for words in segments]
 
     words, pairs = count_text(segments, listed, russian)
     print(f'{len(listed)} listed words, {sum(w not in listed for w in words)} more from the text')
