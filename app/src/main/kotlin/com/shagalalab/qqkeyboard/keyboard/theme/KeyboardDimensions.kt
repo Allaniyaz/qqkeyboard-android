@@ -63,6 +63,9 @@ object KeyboardDimensions {
     val spaceSwipeStart = 20.dp
     val spaceSwipeStep = 10.dp
 
+    // --- Swipe Typing ---
+    val swipeTrailWidth = 6.dp
+
     // --- Icons ---
     val actionIconSize = 24.dp
 

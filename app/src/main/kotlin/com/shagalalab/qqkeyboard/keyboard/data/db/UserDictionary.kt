@@ -116,6 +116,20 @@ class UserDictionary private constructor(context: Context) : SQLiteOpenHelper(co
         stored.forEach { (word, script) -> moveWord(db, word, word.kaaLowercase(), script) }
     }
 
+    /** All words in [script] that may be suggested, with their scores. */
+    fun scoredWords(script: String): List<Pair<String, Int>> {
+        val result = mutableListOf<Pair<String, Int>>()
+        readableDatabase.rawQuery(
+            "SELECT word, frequency, last_used, manual FROM user_words WHERE script = ? AND $IS_LEARNED",
+            arrayOf(script)
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                result.add(cursor.getString(0) to score(cursor.getInt(1), cursor.getLong(2), cursor.getInt(3) == 1))
+            }
+        }
+        return result
+    }
+
     fun query(prefix: String, script: String, limit: Int = 10): List<Pair<String, Int>> {
         val result = mutableListOf<Pair<String, Int>>()
         readableDatabase.rawQuery(

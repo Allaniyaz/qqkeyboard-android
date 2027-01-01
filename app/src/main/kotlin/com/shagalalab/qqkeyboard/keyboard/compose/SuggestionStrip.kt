@@ -24,8 +24,7 @@ import com.shagalalab.qqkeyboard.keyboard.model.KeyboardPanel
 import com.shagalalab.qqkeyboard.keyboard.model.ShiftState
 import com.shagalalab.qqkeyboard.keyboard.theme.KeyboardDimensions
 import com.shagalalab.qqkeyboard.keyboard.theme.LocalKeyboardColors
-import com.shagalalab.qqkeyboard.keyboard.utils.kaaUppercase
-import com.shagalalab.qqkeyboard.keyboard.utils.kaaUppercaseChar
+import com.shagalalab.qqkeyboard.keyboard.utils.withShift
 
 private const val MAX_SUGGESTIONS_TO_SHOW = 3
 
@@ -64,11 +63,7 @@ fun SuggestionStrip(
             // covered suggestions from lingering in the semantics tree for screen readers.
             if (activePanel == KeyboardPanel.NONE) {
                 suggestions.take(MAX_SUGGESTIONS_TO_SHOW).forEach { suggestion ->
-                    val displayText = when (shiftState) {
-                        ShiftState.CAPS_LOCK -> suggestion.kaaUppercase()
-                        ShiftState.ON -> suggestion.replaceFirstChar { it.kaaUppercaseChar() }
-                        ShiftState.OFF -> suggestion
-                    }
+                    val displayText = suggestion.withShift(shiftState)
                     Text(
                         text = displayText,
                         modifier = Modifier

@@ -66,6 +66,7 @@ fun SettingsScreen(
     var autoSpaceAfterPunctuation by remember { mutableStateOf(preferences.autoSpaceAfterPunctuation) }
     var autoRemoveSpaceBeforePunctuation by remember { mutableStateOf(preferences.autoRemoveSpaceBeforePunctuation) }
     var doubleSpacePeriodEnabled by remember { mutableStateOf(preferences.doubleSpacePeriodEnabled) }
+    var swipeTypingEnabled by remember { mutableStateOf(preferences.swipeTypingEnabled) }
 
     Scaffold(
         topBar = {
@@ -91,7 +92,7 @@ fun SettingsScreen(
             Column(modifier = Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
                 SegmentedListItem(
                     onClick = onDefaultLayoutClick,
-                    shapes = ListItemDefaults.segmentedShapes(0, 7),
+                    shapes = ListItemDefaults.segmentedShapes(0, 8),
                     supportingContent = {
                         Text(
                             when (defaultLayoutMode) {
@@ -113,7 +114,7 @@ fun SettingsScreen(
                         autoCapEnabled = !autoCapEnabled
                         preferences.autoCapEnabled = autoCapEnabled
                     },
-                    shapes = ListItemDefaults.segmentedShapes(1, 7),
+                    shapes = ListItemDefaults.segmentedShapes(1, 8),
                     trailingContent = {
                         Switch(checked = autoCapEnabled, onCheckedChange = null)
                     },
@@ -126,7 +127,7 @@ fun SettingsScreen(
                         autoSpaceAfterPunctuation = !autoSpaceAfterPunctuation
                         preferences.autoSpaceAfterPunctuation = autoSpaceAfterPunctuation
                     },
-                    shapes = ListItemDefaults.segmentedShapes(2, 7),
+                    shapes = ListItemDefaults.segmentedShapes(2, 8),
                     trailingContent = {
                         Switch(checked = autoSpaceAfterPunctuation, onCheckedChange = null)
                     },
@@ -139,7 +140,7 @@ fun SettingsScreen(
                         autoRemoveSpaceBeforePunctuation = !autoRemoveSpaceBeforePunctuation
                         preferences.autoRemoveSpaceBeforePunctuation = autoRemoveSpaceBeforePunctuation
                     },
-                    shapes = ListItemDefaults.segmentedShapes(3, 7),
+                    shapes = ListItemDefaults.segmentedShapes(3, 8),
                     trailingContent = {
                         Switch(checked = autoRemoveSpaceBeforePunctuation, onCheckedChange = null)
                     },
@@ -152,7 +153,7 @@ fun SettingsScreen(
                         doubleSpacePeriodEnabled = !doubleSpacePeriodEnabled
                         preferences.doubleSpacePeriodEnabled = doubleSpacePeriodEnabled
                     },
-                    shapes = ListItemDefaults.segmentedShapes(4, 7),
+                    shapes = ListItemDefaults.segmentedShapes(4, 8),
                     trailingContent = {
                         Switch(checked = doubleSpacePeriodEnabled, onCheckedChange = null)
                     },
@@ -161,8 +162,22 @@ fun SettingsScreen(
                     Text(stringResource(R.string.settings_double_space_period))
                 }
                 SegmentedListItem(
+                    onClick = {
+                        swipeTypingEnabled = !swipeTypingEnabled
+                        preferences.swipeTypingEnabled = swipeTypingEnabled
+                    },
+                    shapes = ListItemDefaults.segmentedShapes(5, 8),
+                    supportingContent = { Text(stringResource(R.string.settings_swipe_typing_desc)) },
+                    trailingContent = {
+                        Switch(checked = swipeTypingEnabled, onCheckedChange = null)
+                    },
+                    colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
+                ) {
+                    Text(stringResource(R.string.settings_swipe_typing))
+                }
+                SegmentedListItem(
                     onClick = onDictionaryClick,
-                    shapes = ListItemDefaults.segmentedShapes(5, 7),
+                    shapes = ListItemDefaults.segmentedShapes(6, 8),
                     supportingContent = { Text(stringResource(R.string.settings_dictionary_desc)) },
                     trailingContent = {
                         Icon(painter = painterResource(R.drawable.chevron_right_24px), contentDescription = null)
@@ -173,7 +188,7 @@ fun SettingsScreen(
                 }
                 SegmentedListItem(
                     onClick = onShortcutsClick,
-                    shapes = ListItemDefaults.segmentedShapes(6, 7),
+                    shapes = ListItemDefaults.segmentedShapes(7, 8),
                     supportingContent = { Text(stringResource(R.string.settings_shortcuts_desc)) },
                     trailingContent = {
                         Icon(painter = painterResource(R.drawable.chevron_right_24px), contentDescription = null)

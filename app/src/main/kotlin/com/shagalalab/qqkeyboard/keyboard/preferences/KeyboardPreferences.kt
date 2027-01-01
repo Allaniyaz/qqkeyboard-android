@@ -127,6 +127,10 @@ class KeyboardPreferences(context: Context) {
         get() = prefs.getBoolean(KEY_SUGGESTION_STRIP, true)
         set(value) { prefs.edit { putBoolean(KEY_SUGGESTION_STRIP, value) } }
 
+    var swipeTypingEnabled: Boolean
+        get() = prefs.getBoolean(KEY_SWIPE_TYPING, true)
+        set(value) { prefs.edit { putBoolean(KEY_SWIPE_TYPING, value) } }
+
     /** When the clip most recently added to the clipboard history was copied. */
     var lastCapturedClipTime: Long
         get() = prefs.getLong(KEY_LAST_CAPTURED_CLIP_TIME, 0L)
@@ -233,6 +237,7 @@ class KeyboardPreferences(context: Context) {
         private const val KEY_KEYBOARD_HEIGHT = "keyboard_height"
         private const val KEY_KEY_BORDER = "key_border_enabled"
         private const val KEY_SUGGESTION_STRIP = "suggestion_strip_enabled"
+        private const val KEY_SWIPE_TYPING = "swipe_typing_enabled"
         private const val KEY_LAST_CAPTURED_CLIP_TIME = "last_captured_clip_time"
         private const val KEY_VIBRATION_STRENGTH = "vibration_strength"
         private const val KEY_SOUND_VOLUME = "sound_volume"

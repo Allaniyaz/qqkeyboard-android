@@ -2,6 +2,7 @@ package com.shagalalab.qqkeyboard.keyboard.viewmodel
 
 import android.content.Context
 import android.text.InputType
+import android.text.TextUtils
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.ExtractedTextRequest
 import android.view.inputmethod.InputConnection
@@ -24,9 +25,11 @@ import com.shagalalab.qqkeyboard.keyboard.model.TopRowMode
 import com.shagalalab.qqkeyboard.keyboard.preferences.KeyboardPreferences
 import com.shagalalab.qqkeyboard.keyboard.theme.KeyboardThemes
 import com.shagalalab.qqkeyboard.keyboard.utils.EmojiUtils
+import com.shagalalab.qqkeyboard.keyboard.utils.KeyPoint
 import com.shagalalab.qqkeyboard.keyboard.utils.WORD_SPLIT_REGEX
 import com.shagalalab.qqkeyboard.keyboard.utils.kaaLowercase
 import com.shagalalab.qqkeyboard.keyboard.utils.kaaUppercase
+import com.shagalalab.qqkeyboard.keyboard.utils.withShift
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -68,6 +71,8 @@ class KeyboardViewModel : ViewModel() {
     var suggestionStripEnabled by mutableStateOf(true)
         private set
 
+    private var swipeTypingEnabled by mutableStateOf(true)
+
     var isPasswordField by mutableStateOf(false)
         private set
 
@@ -88,6 +93,10 @@ class KeyboardViewModel : ViewModel() {
      */
     val isSpecialLayout: Boolean
         get() = isPasswordField || keyboardState.layout in SPECIAL_LAYOUTS
+
+    /** Whether words can be typed by sliding a finger over the letters. */
+    val canSwipe: Boolean
+        get() = swipeTypingEnabled && !isPasswordField && currentScript() != null
 
     /**
      * The clipboard is reached from the suggestion strip, so it goes away with the strip: no
@@ -127,9 +136,27 @@ class KeyboardViewModel : ViewModel() {
 
     private data class Expansion(val typed: String, val inserted: String)
 
+    private var swipeJob: Job? = null
+
+    /**
+     * The word typed by the last swipe, for as long as the strip offers its alternatives: picking
+     * one of them, or backspace, still replaces the whole word.
+     */
+    private var lastSwipe: SwipedWord? = null
+
+    private data class SwipedWord(
+        val word: String,
+        val script: String,
+        val spaceBefore: String,
+        val previousWord: String,
+    ) {
+        val inserted = "$word "
+    }
+
     companion object {
         private const val DOUBLE_TAP_DELAY_MS = 300L
         private const val SUGGESTION_DEBOUNCE_MS = 100L
+        private const val SENTENCE_CONTEXT_LENGTH = 50
         private val PUNCTUATION_BEFORE_SPACE = setOf(",", ".", "?", "!", "…", ";", ":", "»", "”", ")")
         private val PUNCTUATION_AUTO_SPACE = PUNCTUATION_BEFORE_SPACE + setOf("—")
         private val SPECIAL_LAYOUTS = setOf(
@@ -152,6 +179,8 @@ class KeyboardViewModel : ViewModel() {
             recentEmojis = prefs.recentEmojis
             viewModelScope.launch(Dispatchers.IO) {
                 repository = SuggestionRepository(context.applicationContext)
+                // On the main thread the startup layout is known: it is set below.
+                withContext(Dispatchers.Main) { prepareForSwiping() }
                 // Purging here clears whatever expired while the keyboard was closed, so every
                 // later read is already free of stale clips.
                 clipboardRepository = ClipboardRepository(context.applicationContext).also { it.purge() }
@@ -165,6 +194,7 @@ class KeyboardViewModel : ViewModel() {
             keyboardHeight = prefs.keyboardHeight
             keyBorderEnabled = prefs.keyBorderEnabled
             suggestionStripEnabled = prefs.suggestionStripEnabled
+            swipeTypingEnabled = prefs.swipeTypingEnabled
         }
         // Loaded every time the keyboard opens, to pick up edits made in the settings.
         viewModelScope.launch {
@@ -177,6 +207,7 @@ class KeyboardViewModel : ViewModel() {
     fun setInputConnection(connection: InputConnection?) {
         inputConnection = connection
         if (connection == null) {
+            acceptSwipe()
             suggestions = emptyList()
             lastCommittedWord = ""
             lastCommittedChar = ""
@@ -241,9 +272,14 @@ class KeyboardViewModel : ViewModel() {
         inputConnection?.let { ic ->
             when (key) {
                 "BACKSPACE" -> {
+                    val swipe = lastSwipe
+                    lastSwipe = null
                     val selectedText = ic.getSelectedText(0)
                     if (selectedText != null && selectedText.isNotEmpty()) {
                         ic.commitText("", 1)
+                    } else if (swipe != null && ic.isPrecededBy(swipe.spaceBefore + swipe.inserted)) {
+                        ic.deleteSurroundingText(swipe.spaceBefore.length + swipe.inserted.length, 0)
+                        lastCommittedWord = swipe.previousWord
                     } else if (previousExpansion == null || !undoExpansion(ic, previousExpansion)) {
                         val textBefore = ic.getTextBeforeCursor(20, 0)?.toString()
                         val deleteLength = EmojiUtils.getGraphemeClusterLength(textBefore)
@@ -257,6 +293,7 @@ class KeyboardViewModel : ViewModel() {
                     updateSuggestions()
                 }
                 "ENTER" -> {
+                    acceptSwipe()
                     learnCurrentWord(getCurrentWord())
                     editorInfo?.let { info ->
                         val imeAction = info.imeOptions and (EditorInfo.IME_MASK_ACTION or EditorInfo.IME_FLAG_NO_ENTER_ACTION)
@@ -284,6 +321,13 @@ class KeyboardViewModel : ViewModel() {
                     suggestions = emptyList()
                 }
                 "SPACE" -> {
+                    val swipe = lastSwipe
+                    if (swipe != null && ic.isPrecededBy(swipe.inserted)) {
+                        // The swipe has typed this space already.
+                        feedbackManager?.playSpacebarFeedback()
+                        updateSuggestions()
+                        return
+                    }
                     val committedWord = getCurrentWord()
                     if (expandShortcut(ic, committedWord)) {
                         feedbackManager?.playSpacebarFeedback()
@@ -316,6 +360,7 @@ class KeyboardViewModel : ViewModel() {
                         lastCommittedWord = committedWord
                         updateSuggestions()
                     } else {
+                        acceptSwipe()
                         suggestions = emptyList()
                     }
                 }
@@ -334,6 +379,7 @@ class KeyboardViewModel : ViewModel() {
                 }
                 "LAYOUT_SWITCH" -> {
                     switchLanguage()
+                    prepareForSwiping()
                     feedbackManager?.playKeyPressFeedback()
                     updateSuggestions()
                 }
@@ -343,6 +389,7 @@ class KeyboardViewModel : ViewModel() {
                 }
                 "ABC" -> {
                     switchToLastLanguage()
+                    prepareForSwiping()
                     feedbackManager?.playKeyPressFeedback()
                     updateSuggestions()
                 }
@@ -412,7 +459,7 @@ class KeyboardViewModel : ViewModel() {
      */
     private fun undoExpansion(ic: InputConnection, expansion: Expansion): Boolean {
         val length = expansion.inserted.length
-        if (ic.getTextBeforeCursor(length, 0)?.toString() != expansion.inserted) return false
+        if (!ic.isPrecededBy(expansion.inserted)) return false
         ic.beginBatchEdit()
         ic.deleteSurroundingText(length, 0)
         ic.commitText(expansion.typed, 1)
@@ -439,6 +486,7 @@ class KeyboardViewModel : ViewModel() {
         feedbackManager?.playKeyPressVibration()
 
         // What was typed last is no longer what precedes the cursor.
+        acceptSwipe()
         lastExpansion = null
         lastCommittedWord = ""
         lastCommittedChar = ""
@@ -449,10 +497,13 @@ class KeyboardViewModel : ViewModel() {
 
     fun onSuggestionSelected(suggestion: String) {
         inputConnection?.let { ic ->
-            val currentWord = getCurrentWord()
+            val swipe = lastSwipe?.takeIf { ic.isPrecededBy(it.inserted) }
+            lastSwipe = null
+            if (swipe != null) lastCommittedWord = swipe.previousWord
+            val replacedText = swipe?.inserted ?: getCurrentWord()
             ic.beginBatchEdit()
-            if (currentWord.isNotEmpty()) {
-                ic.deleteSurroundingText(currentWord.length, 0)
+            if (replacedText.isNotEmpty()) {
+                ic.deleteSurroundingText(replacedText.length, 0)
             }
             ic.commitText("$suggestion ", 1)
             ic.endBatchEdit()
@@ -475,7 +526,88 @@ class KeyboardViewModel : ViewModel() {
         }
     }
 
+    private fun prepareForSwiping() {
+        val script = currentScript() ?: return
+        if (canSwipe) viewModelScope.launch(Dispatchers.IO) { repository?.prepareForSwiping(script) }
+    }
+
+    /**
+     * Types the word that a finger sliding along [path] over the letter [keys] most likely meant,
+     * and offers the next best ones in the strip.
+     */
+    fun onWordSwiped(path: List<KeyPoint>, keys: Map<Char, KeyPoint>) {
+        val ic = inputConnection ?: return
+        val script = currentScript() ?: return
+        val previousJob = swipeJob
+        swipeJob = viewModelScope.launch {
+            previousJob?.join()
+            val words = withContext(Dispatchers.IO) { repository?.getSwipedWords(path, keys, script) }.orEmpty()
+            if (words.isNotEmpty() && inputConnection === ic) typeSwipedWord(ic, words, script)
+        }
+    }
+
+    private fun typeSwipedWord(ic: InputConnection, words: List<String>, script: String) {
+        acceptSwipe()
+        lastExpansion = null
+
+        // A word swiped right after another one, or after punctuation, needs a space in between.
+        val charBefore = ic.getTextBeforeCursor(1, 0)?.lastOrNull()
+        val needsSpace = charBefore != null &&
+            (charBefore.isLetterOrDigit() || charBefore.toString() in PUNCTUATION_BEFORE_SPACE)
+        if (needsSpace) {
+            val typedWord = getCurrentWord()
+            learnCurrentWord(typedWord)
+            lastCommittedWord = typedWord
+        }
+
+        val word = words.first()
+        // The shift key was set for the text as it stands. With a space added to "jol.", a new
+        // sentence begins.
+        val shiftState = if (needsSpace && keyboardState.shiftState == ShiftState.OFF && ic.startsSentenceAfterSpace()) {
+            ShiftState.ON
+        } else {
+            keyboardState.shiftState
+        }
+        val swipe = SwipedWord(
+            word = word.withShift(shiftState),
+            script = script,
+            spaceBefore = if (needsSpace) " " else "",
+            previousWord = lastCommittedWord,
+        )
+        ic.commitText(swipe.spaceBefore + swipe.inserted, 1)
+        feedbackManager?.playKeyPressFeedback()
+        lastSwipe = swipe
+        lastCommittedWord = word
+        lastCommittedChar = " "
+        keyboardState = keyboardState.resetShift()
+        updateShiftForCursor()
+
+        suggestionJob?.cancel()
+        currentWordForSuggestions = swipe.word
+        suggestions = words.drop(1)
+    }
+
+    private fun InputConnection.startsSentenceAfterSpace(): Boolean {
+        if (!(preferences?.autoCapEnabled ?: true)) return false
+        val text = "${getTextBeforeCursor(SENTENCE_CONTEXT_LENGTH, 0) ?: return false} "
+        return TextUtils.getCapsMode(text, text.length, editorInfo?.inputType ?: 0) != 0
+    }
+
+    /**
+     * Learns the word of the last swipe. Carrying on typing shows that it was the right one; until
+     * then it may be a wrong guess that should not be remembered.
+     */
+    private fun acceptSwipe() {
+        // The layout may have been switched since.
+        lastSwipe?.let { learnCurrentWord(it.word, it.previousWord, it.script) }
+        lastSwipe = null
+    }
+
+    private fun InputConnection.isPrecededBy(text: String): Boolean =
+        getTextBeforeCursor(text.length, 0)?.toString() == text
+
     fun onBackspaceRepeat() {
+        lastSwipe = null
         inputConnection?.let { ic ->
             val selectedText = ic.getSelectedText(0)
             if (selectedText != null && selectedText.isNotEmpty()) {
@@ -648,6 +780,8 @@ class KeyboardViewModel : ViewModel() {
     }
 
     private fun updateSuggestions() {
+        // The alternatives to the swiped word are about to leave the strip.
+        acceptSwipe()
         // With the strip hidden there is nowhere to show suggestions, so skip the lookups
         // entirely. Word learning stays on (see learnCurrentWord) so the dictionary is still
         // useful if the user turns the strip back on.
@@ -681,12 +815,14 @@ class KeyboardViewModel : ViewModel() {
         }
     }
 
-    private fun learnCurrentWord(word: String) {
-        if (word.length < 3) return
-        val script = currentScript() ?: return
+    private fun learnCurrentWord(
+        word: String,
+        prev: String = lastCommittedWord,
+        script: String? = currentScript(),
+    ) {
+        if (word.length < 3 || script == null) return
         if (!isLearningAllowed()) return
 
-        val prev = lastCommittedWord  // capture on main thread before launching coroutine
         viewModelScope.launch(Dispatchers.IO) {
             repository?.learnWord(word, script)
             if (prev.isNotEmpty()) {

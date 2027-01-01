@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -38,6 +39,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
@@ -163,6 +165,13 @@ fun KeyButton(
     val currentHighlightFeedback by rememberUpdatedState(onAlternateHighlight)
     val currentSwipe by rememberUpdatedState(onSwipe)
 
+    val swipeKeys = LocalSwipeKeys.current
+    val swipeLetter = keyData.swipeLetter()
+    if (swipeKeys != null && swipeLetter != null) {
+        // Switching layouts turns this key into another one rather than replacing it.
+        DisposableEffect(swipeKeys, swipeLetter) { onDispose { swipeKeys.onRemoved(swipeLetter) } }
+    }
+
     // The touch area can reach past the drawn key on one side, so the bubble and the alternate
     // picker line up on the drawn key rather than on the middle of the touch area.
     val keyCenterOffset = (startTouchPadding - endTouchPadding) / 2
@@ -260,6 +269,11 @@ fun KeyButton(
         modifier = modifier
             .height(keyHeight + topTouchPadding + bottomTouchPadding)
             .let { m ->
+                if (swipeKeys != null && swipeLetter != null) {
+                    m.onPlaced { swipeKeys.onTouchAreaPlaced(swipeLetter, it) }
+                } else m
+            }
+            .let { m ->
                 if (keyData.code != "SPACER") {
                     m.combinedClickable(
                         interactionSource = interactionSource,
@@ -297,6 +311,11 @@ fun KeyButton(
                     top = topTouchPadding,
                     bottom = bottomTouchPadding
                 )
+                .let { m ->
+                    if (swipeKeys != null && swipeLetter != null) {
+                        m.onPlaced { swipeKeys.onDrawnKeyPlaced(swipeLetter, it) }
+                    } else m
+                }
                 .clip(KEY_SHAPE)
                 .background(backgroundColor),
             contentAlignment = Alignment.Center

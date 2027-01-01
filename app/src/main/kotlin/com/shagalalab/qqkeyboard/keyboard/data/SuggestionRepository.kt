@@ -4,12 +4,17 @@ import android.content.Context
 import com.shagalalab.qqkeyboard.keyboard.data.db.SeedDictionary
 import com.shagalalab.qqkeyboard.keyboard.data.db.UserDictionary
 import com.shagalalab.qqkeyboard.keyboard.utils.FuzzyMatcher
+import com.shagalalab.qqkeyboard.keyboard.utils.KeyPoint
+import com.shagalalab.qqkeyboard.keyboard.utils.SwipeLexicon
+import com.shagalalab.qqkeyboard.keyboard.utils.SwipeRecognizer
 import com.shagalalab.qqkeyboard.keyboard.utils.kaaLowercase
 
 class SuggestionRepository(context: Context) {
 
     private val seed = SeedDictionary(context)
     private val user = UserDictionary.getInstance(context)
+
+    private val swipeLexicons = mutableMapOf<String, SwipeLexicon>()
 
     // Blocking — call from IO dispatcher
     fun getSuggestions(prefix: String, script: String, limit: Int = 5): List<String> {
@@ -53,6 +58,29 @@ class SuggestionRepository(context: Context) {
             .map { it.key }
 
         return exactResults + fuzzyResults
+    }
+
+    /** Reads the dictionary of [script] into memory, which would otherwise hold up the first swipe. */
+    // Blocking — call from IO dispatcher
+    fun prepareForSwiping(script: String) {
+        swipeLexicon(script)
+    }
+
+    @Synchronized
+    private fun swipeLexicon(script: String): SwipeLexicon =
+        swipeLexicons.getOrPut(script) { SwipeLexicon(seed.words(script)) }
+
+    /** The words most likely meant by sliding a finger along [path] over the letter [keys]. */
+    // Blocking — call from IO dispatcher
+    fun getSwipedWords(
+        path: List<KeyPoint>,
+        keys: Map<Char, KeyPoint>,
+        script: String,
+        limit: Int = 4,
+    ): List<String> {
+        // Read anew each time: it is small, and changes as the user types and edits it.
+        val userWords = user.scoredWords(script).map { (word, score) -> word to score * 2 }
+        return SwipeRecognizer(keys).recognize(path, listOf(swipeLexicon(script), SwipeLexicon(userWords)), limit)
     }
 
     // Blocking — call from IO dispatcher

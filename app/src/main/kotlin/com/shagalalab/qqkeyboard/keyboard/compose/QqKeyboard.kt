@@ -118,25 +118,30 @@ fun QqKeyboard(
                             .height(keyAreaHeight)
                             .padding(horizontal = KeyboardDimensions.gridHorizontalPadding)
                     ) {
-                        KeyboardLayout(
-                            rows = updatedLayout,
-                            maxKeysInRow = maxKeysInRow,
-                            modifier = Modifier.fillMaxWidth(),
-                            rowGap = effectiveRowGap,
-                            onKeyClick = { key -> viewModel.onKeyPressed(key) },
-                            onKeyRepeat = { viewModel.onBackspaceRepeat() },
-                            onKeyLongPress = { key ->
-                                when (key) {
-                                    "SHIFT" -> viewModel.onShiftLongPress()
-                                    "BACKSPACE" -> viewModel.onBackspaceLongPress()
-                                    "SPACE" -> viewModel.onSpaceLongPress()
-                                    else -> viewModel.onKeyPressed(key)
-                                }
-                            },
-                            onAlternateHighlight = viewModel::onAlternateHighlight,
-                            onSpaceSwipe = viewModel::onCursorMove,
-                            shiftState = keyboardState.shiftState,
-                        )
+                        SwipeTypingArea(
+                            enabled = viewModel.canSwipe,
+                            onSwipe = viewModel::onWordSwiped,
+                        ) {
+                            KeyboardLayout(
+                                rows = updatedLayout,
+                                maxKeysInRow = maxKeysInRow,
+                                modifier = Modifier.fillMaxWidth(),
+                                rowGap = effectiveRowGap,
+                                onKeyClick = { key -> viewModel.onKeyPressed(key) },
+                                onKeyRepeat = { viewModel.onBackspaceRepeat() },
+                                onKeyLongPress = { key ->
+                                    when (key) {
+                                        "SHIFT" -> viewModel.onShiftLongPress()
+                                        "BACKSPACE" -> viewModel.onBackspaceLongPress()
+                                        "SPACE" -> viewModel.onSpaceLongPress()
+                                        else -> viewModel.onKeyPressed(key)
+                                    }
+                                },
+                                onAlternateHighlight = viewModel::onAlternateHighlight,
+                                onSpaceSwipe = viewModel::onCursorMove,
+                                shiftState = keyboardState.shiftState,
+                            )
+                        }
                     }
                 }
 

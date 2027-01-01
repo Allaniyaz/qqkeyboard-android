@@ -42,6 +42,18 @@ class SeedDictionary(context: Context) {
         }
     }
 
+    /** All words in [script] with their frequencies. */
+    fun words(script: String): List<Pair<String, Int>> {
+        val database = db ?: return emptyList()
+        val result = mutableListOf<Pair<String, Int>>()
+        database.rawQuery("SELECT word, frequency FROM seed_words WHERE script = ?", arrayOf(script)).use { cursor ->
+            while (cursor.moveToNext()) {
+                result.add(cursor.getString(0) to cursor.getInt(1))
+            }
+        }
+        return result
+    }
+
     fun query(prefix: String, script: String, limit: Int = 10): List<Pair<String, Int>> {
         val database = db ?: return emptyList()
         val result = mutableListOf<Pair<String, Int>>()
