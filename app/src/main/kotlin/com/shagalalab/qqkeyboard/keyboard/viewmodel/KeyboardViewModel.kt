@@ -462,7 +462,7 @@ class KeyboardViewModel : ViewModel() {
             val suggestionLower = suggestion.kaaLowercase()
             val prev = lastCommittedWord
             val script = currentScript()
-            if (prev.isNotEmpty() && script != null) {
+            if (prev.isNotEmpty() && script != null && isLearningAllowed()) {
                 viewModelScope.launch(Dispatchers.IO) {
                     repository?.learnWord(suggestionLower, script)
                     repository?.learnBigram(prev, suggestionLower, script)
@@ -615,6 +615,17 @@ class KeyboardViewModel : ViewModel() {
         return true
     }
 
+    /**
+     * Web addresses get suggestions but are not learned from: their pieces, such as "www" and
+     * "com", are not words and would only crowd out real ones.
+     */
+    private fun isLearningAllowed(): Boolean {
+        if (!isSuggestionsAllowed()) return false
+        val inputType = editorInfo?.inputType ?: return true
+        return inputType and InputType.TYPE_MASK_CLASS != InputType.TYPE_CLASS_TEXT ||
+            inputType and InputType.TYPE_MASK_VARIATION != InputType.TYPE_TEXT_VARIATION_URI
+    }
+
     private fun shiftStateForWord(word: String): ShiftState {
         val letters = word.filter { it.isLetter() }
         return when {
@@ -673,7 +684,7 @@ class KeyboardViewModel : ViewModel() {
     private fun learnCurrentWord(word: String) {
         if (word.length < 3) return
         val script = currentScript() ?: return
-        if (!isSuggestionsAllowed()) return
+        if (!isLearningAllowed()) return
 
         val prev = lastCommittedWord  // capture on main thread before launching coroutine
         viewModelScope.launch(Dispatchers.IO) {
