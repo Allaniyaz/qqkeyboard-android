@@ -14,7 +14,7 @@ A virtual keyboard for Android with dual Latin (Q) and Cyrillic (Қ) layouts for
 ## Features
 
 - **Dual layout** — switch between Latin (QQ) and Cyrillic (ҚҚ) Karakalpak layouts with one tap
-- **Top row options** — show numbers or extra Karakalpak letters (á, ǵ, ń…) in the first row
+- **Top row options** — show extra Karakalpak letters (á, ǵ, ń…), numbers, or a row of each above the main letters
 - **Emoji picker** — full emoji support with recent emoji tracking
 - **Themes** — Light, Dark, System Auto, and a few more colorful ones
 - **Smart typing** — auto-capitalization, double-space to period, auto-remove space before punctuation

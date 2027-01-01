@@ -268,6 +268,7 @@ fun SettingsScreen(
                             when (topRowMode) {
                                 TopRowMode.EXTRA_LETTERS -> stringResource(R.string.settings_top_row_extra_letters)
                                 TopRowMode.NUMBERS -> stringResource(R.string.settings_top_row_numbers)
+                                TopRowMode.NUMBERS_AND_LETTERS -> stringResource(R.string.settings_top_row_numbers_and_letters)
                             }
                         )
                     },

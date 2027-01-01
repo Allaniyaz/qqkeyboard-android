@@ -48,6 +48,11 @@ fun TopRowModeScreen(
             label = stringResource(R.string.settings_top_row_numbers),
             description = stringResource(R.string.settings_top_row_numbers_desc),
         ),
+        SelectionOption(
+            value = TopRowMode.NUMBERS_AND_LETTERS,
+            label = stringResource(R.string.settings_top_row_numbers_and_letters),
+            description = stringResource(R.string.settings_top_row_numbers_and_letters_desc),
+        ),
     )
 
     Scaffold(
@@ -89,7 +94,8 @@ private fun TopRowPreview(
     modifier: Modifier = Modifier,
 ) {
     val colors = KeyboardThemes.SystemAuto.resolvedColors(isSystemInDarkTheme())
-    val previewRows = KeyboardMappings.getLatinLayout(selectedMode).take(2)
+    // Everything down to the first row of plain letters.
+    val previewRows = KeyboardMappings.getLatinLayout(selectedMode).dropLast(3)
 
     CompositionLocalProvider(
         LocalKeyboardColors provides colors,

@@ -17,27 +17,25 @@ object KeyboardMappings {
         listOf(KeyData.space())
     }
 
+    private val numberRow = "1234567890".map { KeyData.character(it.toString()) }
+
+    private fun topRows(mode: TopRowMode, extraLetters: List<KeyData>): List<List<KeyData>> = when (mode) {
+        TopRowMode.EXTRA_LETTERS -> listOf(extraLetters)
+        TopRowMode.NUMBERS -> listOf(numberRow)
+        TopRowMode.NUMBERS_AND_LETTERS -> listOf(numberRow, extraLetters)
+    }
+
     // Latin keyboard layout (QWERTY-based with Karakalpak modifications)
     fun getLatinLayout(
         topRowMode: TopRowMode = TopRowMode.EXTRA_LETTERS,
         imeAction: Int? = null,
         showEmojiKey: Boolean = false,
     ): List<List<KeyData>> {
-        val topRow = if (topRowMode == TopRowMode.NUMBERS) {
-            listOf(
-                KeyData.character("1"), KeyData.character("2"), KeyData.character("3"),
-                KeyData.character("4"), KeyData.character("5"), KeyData.character("6"),
-                KeyData.character("7"), KeyData.character("8"), KeyData.character("9"),
-                KeyData.character("0"),
-            )
-        } else {
-            listOf(
-                KeyData.character("á"), KeyData.character("ǵ"), KeyData.character("ú"),
-                KeyData.character("ń"), KeyData.character("ı"), KeyData.character("ó"),
-            )
-        }
-        return listOf(
-            topRow,
+        val extraLetters = listOf(
+            KeyData.character("á"), KeyData.character("ǵ"), KeyData.character("ú"),
+            KeyData.character("ń"), KeyData.character("ı"), KeyData.character("ó"),
+        )
+        return topRows(topRowMode, extraLetters) + listOf(
             listOf(
                 KeyData.character("q"),
                 KeyData.character("w"),
@@ -114,23 +112,13 @@ object KeyboardMappings {
         imeAction: Int? = null,
         showEmojiKey: Boolean = false,
     ): List<List<KeyData>> {
-        val topRow = if (topRowMode == TopRowMode.NUMBERS) {
-            listOf(
-                KeyData.character("1"), KeyData.character("2"), KeyData.character("3"),
-                KeyData.character("4"), KeyData.character("5"), KeyData.character("6"),
-                KeyData.character("7"), KeyData.character("8"), KeyData.character("9"),
-                KeyData.character("0"),
-            )
-        } else {
-            listOf(
-                KeyData.character("ә"), KeyData.character("ў"), KeyData.character("ү"),
-                KeyData.character("қ"), KeyData.character("ё"), KeyData.character("ң"),
-                KeyData.character("ғ"), KeyData.character("ө"), KeyData.character("ъ"),
-                KeyData.character("ҳ"),
-            )
-        }
-        return listOf(
-            topRow,
+        val extraLetters = listOf(
+            KeyData.character("ә"), KeyData.character("ў"), KeyData.character("ү"),
+            KeyData.character("қ"), KeyData.character("ё"), KeyData.character("ң"),
+            KeyData.character("ғ"), KeyData.character("ө"), KeyData.character("ъ"),
+            KeyData.character("ҳ"),
+        )
+        return topRows(topRowMode, extraLetters) + listOf(
             listOf(
                 KeyData.character("й"),
                 KeyData.character("ц"),

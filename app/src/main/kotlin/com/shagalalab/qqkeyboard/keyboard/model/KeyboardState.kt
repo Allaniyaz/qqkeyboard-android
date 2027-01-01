@@ -10,9 +10,11 @@ enum class KeyboardLayout {
     PHONE             // Phone numpad with telecom letter hints
 }
 
+/** What sits above the first row of plain letters. */
 enum class TopRowMode {
     EXTRA_LETTERS,
-    NUMBERS
+    NUMBERS,             // Extra letters move to long presses
+    NUMBERS_AND_LETTERS  // A row of each, numbers on top
 }
 
 /** Which language layout the keyboard starts in each time it opens. */
