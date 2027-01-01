@@ -23,6 +23,7 @@ fun KeyboardLayout(
     onKeyLongPress: ((String) -> Unit)? = null,
     onKeyRepeat: ((String) -> Unit)? = null,
     onAlternateHighlight: (() -> Unit)? = null,
+    onSpaceSwipe: ((Int) -> Unit)? = null,
     shiftState: ShiftState = ShiftState.OFF,
 ) {
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
@@ -45,6 +46,7 @@ fun KeyboardLayout(
                     onKeyLongPress = onKeyLongPress,
                     onKeyRepeat = onKeyRepeat,
                     onAlternateHighlight = onAlternateHighlight,
+                    onSpaceSwipe = onSpaceSwipe,
                     shiftState = shiftState,
                     topTouchPadding = if (index == 0) 0.dp else halfGap,
                     bottomTouchPadding = if (index == rows.lastIndex) 0.dp else halfGap,

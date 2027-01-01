@@ -60,6 +60,7 @@ import com.shagalalab.qqkeyboard.keyboard.theme.LocalKeyboardHeight
 import com.shagalalab.qqkeyboard.keyboard.theme.toDp
 import com.shagalalab.qqkeyboard.keyboard.utils.kaaUppercase
 import kotlin.math.floor
+import kotlin.math.abs
 import kotlinx.coroutines.delay
 
 private const val REPEAT_INTERVAL_DELAY_MS = 50L
@@ -91,6 +92,45 @@ private fun resolveAlternateIndex(
     return floor((position.x - firstCellLeft) / cellWidthPx).toInt().coerceIn(0, count - 1)
 }
 
+/**
+ * Reports a horizontal swipe as steps of [KeyboardDimensions.spaceSwipeStep], negative to the left.
+ *
+ * The movement is consumed once it counts as a swipe, which makes the key's own click and long
+ * click detection give up on the press.
+ */
+private fun Modifier.horizontalSwipe(onSwipe: (Int) -> Unit) = pointerInput(Unit) {
+    val startPx = KeyboardDimensions.spaceSwipeStart.toPx()
+    val stepPx = KeyboardDimensions.spaceSwipeStep.toPx()
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false)
+        var anchorX = down.position.x
+        // A finger that rests on the key for this long has triggered the long press instead.
+        val isSwipe = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+            while (true) {
+                val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id }
+                if (change == null || !change.pressed) break
+                if (abs(change.position.x - anchorX) >= startPx) {
+                    anchorX = change.position.x
+                    change.consume()
+                    return@withTimeoutOrNull true
+                }
+            }
+            false
+        }
+        if (isSwipe != true) return@awaitEachGesture
+        while (true) {
+            val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+            change.consume()
+            if (!change.pressed) break
+            val steps = ((change.position.x - anchorX) / stepPx).toInt()
+            if (steps != 0) {
+                anchorX += steps * stepPx
+                onSwipe(steps)
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun KeyButton(
@@ -100,6 +140,7 @@ fun KeyButton(
     onKeyLongPress: ((String) -> Unit)? = null,
     onKeyRepeat: ((String) -> Unit)? = null,
     onAlternateHighlight: (() -> Unit)? = null,
+    onSwipe: ((Int) -> Unit)? = null,
     shiftState: ShiftState = ShiftState.OFF,
     topTouchPadding: Dp = 0.dp,
     bottomTouchPadding: Dp = 0.dp,
@@ -120,6 +161,7 @@ fun KeyButton(
     var highlightedIndex by remember { mutableIntStateOf(0) }
     val currentLongPress by rememberUpdatedState(onKeyLongPress)
     val currentHighlightFeedback by rememberUpdatedState(onAlternateHighlight)
+    val currentSwipe by rememberUpdatedState(onSwipe)
 
     // The touch area can reach past the drawn key on one side, so the bubble and the alternate
     // picker line up on the drawn key rather than on the middle of the touch area.
@@ -206,6 +248,8 @@ fun KeyButton(
         }
     } else Modifier
 
+    val swipeModifier = if (onSwipe != null) Modifier.horizontalSwipe { currentSwipe?.invoke(it) } else Modifier
+
     // Outer box: full allocated width and height (including the inter-row gap absorbed via
     // top/bottomTouchPadding) — this is the touch target.
     // Inner box: inset by keyHorizontalPadding on each side and by the touch paddings top/bottom
@@ -240,7 +284,7 @@ fun KeyButton(
                                 }
                             }
                         }
-                    ).then(pickerModifier)
+                    ).then(pickerModifier).then(swipeModifier)
                 } else m
             }
     ) {

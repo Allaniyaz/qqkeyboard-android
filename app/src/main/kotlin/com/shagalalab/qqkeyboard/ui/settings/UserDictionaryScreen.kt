@@ -1,6 +1,5 @@
 package com.shagalalab.qqkeyboard.ui.settings
 
-import android.view.inputmethod.EditorInfo
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -28,21 +27,14 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.platform.InterceptPlatformTextInput
-import androidx.compose.ui.platform.PlatformTextInputMethodRequest
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.shagalalab.qqkeyboard.R
@@ -122,7 +114,7 @@ fun UserDictionaryScreen(
             onDismiss = viewModel::dismissDialog,
         )
         is UserDictionaryDialog.Delete -> DeleteDialog(
-            word = dialog.word.word,
+            message = stringResource(R.string.dictionary_delete_confirm, dialog.word.word),
             onConfirm = { viewModel.delete(dialog.word) },
             onDismiss = viewModel::dismissDialog,
         )
@@ -160,7 +152,7 @@ private fun WordList(
                     IconButton(onClick = { onDeleteClick(word) }) {
                         Icon(
                             painter = painterResource(R.drawable.ic_trash),
-                            contentDescription = stringResource(R.string.dictionary_delete),
+                            contentDescription = stringResource(R.string.action_delete),
                         )
                     }
                 },
@@ -177,9 +169,7 @@ private fun WordDialog(
     onSave: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var value by rememberSaveable(stateSaver = TextFieldValue.Saver) {
-        mutableStateOf(TextFieldValue(initialText, TextRange(initialText.length)))
-    }
+    var value by rememberTextFieldValue(initialText)
     val isValid = UserWordRepository.isValid(value.text)
     val canSave = isValid && value.text != initialText
     val focusRequester = remember { FocusRequester() }
@@ -206,50 +196,11 @@ private fun WordDialog(
         },
         confirmButton = {
             TextButton(onClick = { onSave(value.text) }, enabled = canSave) {
-                Text(stringResource(R.string.dictionary_save))
+                Text(stringResource(R.string.action_save))
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.dictionary_cancel)) }
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
         },
-    )
-}
-
-@Composable
-private fun DeleteDialog(
-    word: String,
-    onConfirm: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        text = { Text(stringResource(R.string.dictionary_delete_confirm, word)) },
-        confirmButton = {
-            TextButton(onClick = onConfirm) { Text(stringResource(R.string.dictionary_delete)) }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.dictionary_cancel)) }
-        },
-    )
-}
-
-/**
- * Asks the keyboard not to learn from the text fields in [content]. Without this, looking for a
- * misspelled word in order to delete it would teach the keyboard that same word again.
- */
-@OptIn(ExperimentalComposeUiApi::class)
-@Composable
-private fun NoLearningInput(content: @Composable () -> Unit) {
-    InterceptPlatformTextInput(
-        interceptor = { request, nextHandler ->
-            nextHandler.startInputMethod(
-                PlatformTextInputMethodRequest { outAttributes ->
-                    request.createInputConnection(outAttributes).also {
-                        outAttributes.imeOptions = outAttributes.imeOptions or EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
-                    }
-                }
-            )
-        },
-        content = content,
     )
 }

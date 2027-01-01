@@ -135,6 +135,7 @@ fun QqKeyboard(
                                 }
                             },
                             onAlternateHighlight = viewModel::onAlternateHighlight,
+                            onSpaceSwipe = viewModel::onCursorMove,
                             shiftState = keyboardState.shiftState,
                         )
                     }

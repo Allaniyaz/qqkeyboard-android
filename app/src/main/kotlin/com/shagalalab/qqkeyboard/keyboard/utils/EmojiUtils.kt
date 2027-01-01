@@ -1,6 +1,7 @@
 package com.shagalalab.qqkeyboard.keyboard.utils
 
 import java.text.BreakIterator
+import kotlin.math.abs
 
 object EmojiUtils {
 
@@ -31,6 +32,18 @@ object EmojiUtils {
 
         // Return the length of the last grapheme cluster
         return lastBoundary - previousBoundary
+    }
+
+    /**
+     * Number of UTF-16 units in the first [count] characters of [text] as the user sees them, or in
+     * the last ones if [count] is negative. Stops at the end of the text.
+     */
+    fun getCharactersLength(text: String, count: Int): Int {
+        val breakIterator = BreakIterator.getCharacterInstance()
+        breakIterator.setText(text)
+        val from = if (count < 0) breakIterator.last() else breakIterator.first()
+        breakIterator.next(count)
+        return abs(breakIterator.current() - from)
     }
 
     /**

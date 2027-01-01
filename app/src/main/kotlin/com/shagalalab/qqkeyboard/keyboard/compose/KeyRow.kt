@@ -29,6 +29,7 @@ fun KeyRow(
     onKeyLongPress: ((String) -> Unit)? = null,
     onKeyRepeat: ((String) -> Unit)? = null,
     onAlternateHighlight: (() -> Unit)? = null,
+    onSpaceSwipe: ((Int) -> Unit)? = null,
     shiftState: ShiftState = ShiftState.OFF,
     topTouchPadding: Dp = 0.dp,
     bottomTouchPadding: Dp = 0.dp,
@@ -65,6 +66,7 @@ fun KeyRow(
                     else -> null
                 },
                 onAlternateHighlight = onAlternateHighlight,
+                onSwipe = if (keyData.keyType == KeyType.SPACE) onSpaceSwipe else null,
                 shiftState = shiftState,
                 topTouchPadding = topTouchPadding,
                 bottomTouchPadding = bottomTouchPadding,

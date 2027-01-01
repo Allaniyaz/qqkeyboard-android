@@ -15,3 +15,4 @@ sealed interface SettingsNavKey : NavKey
 @Serializable data object TopRowSelection : SettingsNavKey
 @Serializable data object DefaultLayoutSelection : SettingsNavKey
 @Serializable data object PersonalDictionary : SettingsNavKey
+@Serializable data object Shortcuts : SettingsNavKey

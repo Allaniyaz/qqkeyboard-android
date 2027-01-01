@@ -20,6 +20,9 @@ import com.shagalalab.qqkeyboard.ui.settings.KeyboardHeightScreen
 import com.shagalalab.qqkeyboard.ui.settings.PersonalDictionary
 import com.shagalalab.qqkeyboard.ui.settings.Settings
 import com.shagalalab.qqkeyboard.ui.settings.SettingsScreen
+import com.shagalalab.qqkeyboard.ui.settings.Shortcuts
+import com.shagalalab.qqkeyboard.ui.settings.ShortcutsScreen
+import com.shagalalab.qqkeyboard.ui.settings.ShortcutsViewModel
 import com.shagalalab.qqkeyboard.ui.settings.SoundVolumeScreen
 import com.shagalalab.qqkeyboard.ui.settings.SoundVolumeSelection
 import com.shagalalab.qqkeyboard.ui.settings.SuggestionStripScreen
@@ -36,6 +39,7 @@ import com.shagalalab.qqkeyboard.ui.theme.QqKeyboardTheme
 
 class SettingsActivity : ComponentActivity() {
     private val userDictionaryViewModel: UserDictionaryViewModel by viewModels()
+    private val shortcutsViewModel: ShortcutsViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -72,6 +76,7 @@ class SettingsActivity : ComponentActivity() {
                                 defaultLayoutMode = defaultLayoutMode,
                                 onDefaultLayoutClick = { backStack.add(DefaultLayoutSelection) },
                                 onDictionaryClick = { backStack.add(PersonalDictionary) },
+                                onShortcutsClick = { backStack.add(Shortcuts) },
                             )
                         }
                         entry<DefaultLayoutSelection> {
@@ -87,6 +92,12 @@ class SettingsActivity : ComponentActivity() {
                         entry<PersonalDictionary> {
                             UserDictionaryScreen(
                                 viewModel = userDictionaryViewModel,
+                                onBackClick = { backStack.removeLastOrNull() },
+                            )
+                        }
+                        entry<Shortcuts> {
+                            ShortcutsScreen(
+                                viewModel = shortcutsViewModel,
                                 onBackClick = { backStack.removeLastOrNull() },
                             )
                         }

@@ -53,6 +53,7 @@ fun SettingsScreen(
     defaultLayoutMode: DefaultLayoutMode,
     onDefaultLayoutClick: () -> Unit,
     onDictionaryClick: () -> Unit,
+    onShortcutsClick: () -> Unit,
 ) {
     val context = LocalContext.current
     val preferences = remember { KeyboardPreferences(context) }
@@ -90,7 +91,7 @@ fun SettingsScreen(
             Column(modifier = Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
                 SegmentedListItem(
                     onClick = onDefaultLayoutClick,
-                    shapes = ListItemDefaults.segmentedShapes(0, 6),
+                    shapes = ListItemDefaults.segmentedShapes(0, 7),
                     supportingContent = {
                         Text(
                             when (defaultLayoutMode) {
@@ -112,7 +113,7 @@ fun SettingsScreen(
                         autoCapEnabled = !autoCapEnabled
                         preferences.autoCapEnabled = autoCapEnabled
                     },
-                    shapes = ListItemDefaults.segmentedShapes(1, 6),
+                    shapes = ListItemDefaults.segmentedShapes(1, 7),
                     trailingContent = {
                         Switch(checked = autoCapEnabled, onCheckedChange = null)
                     },
@@ -125,7 +126,7 @@ fun SettingsScreen(
                         autoSpaceAfterPunctuation = !autoSpaceAfterPunctuation
                         preferences.autoSpaceAfterPunctuation = autoSpaceAfterPunctuation
                     },
-                    shapes = ListItemDefaults.segmentedShapes(2, 6),
+                    shapes = ListItemDefaults.segmentedShapes(2, 7),
                     trailingContent = {
                         Switch(checked = autoSpaceAfterPunctuation, onCheckedChange = null)
                     },
@@ -138,7 +139,7 @@ fun SettingsScreen(
                         autoRemoveSpaceBeforePunctuation = !autoRemoveSpaceBeforePunctuation
                         preferences.autoRemoveSpaceBeforePunctuation = autoRemoveSpaceBeforePunctuation
                     },
-                    shapes = ListItemDefaults.segmentedShapes(3, 6),
+                    shapes = ListItemDefaults.segmentedShapes(3, 7),
                     trailingContent = {
                         Switch(checked = autoRemoveSpaceBeforePunctuation, onCheckedChange = null)
                     },
@@ -151,7 +152,7 @@ fun SettingsScreen(
                         doubleSpacePeriodEnabled = !doubleSpacePeriodEnabled
                         preferences.doubleSpacePeriodEnabled = doubleSpacePeriodEnabled
                     },
-                    shapes = ListItemDefaults.segmentedShapes(4, 6),
+                    shapes = ListItemDefaults.segmentedShapes(4, 7),
                     trailingContent = {
                         Switch(checked = doubleSpacePeriodEnabled, onCheckedChange = null)
                     },
@@ -161,7 +162,7 @@ fun SettingsScreen(
                 }
                 SegmentedListItem(
                     onClick = onDictionaryClick,
-                    shapes = ListItemDefaults.segmentedShapes(5, 6),
+                    shapes = ListItemDefaults.segmentedShapes(5, 7),
                     supportingContent = { Text(stringResource(R.string.settings_dictionary_desc)) },
                     trailingContent = {
                         Icon(painter = painterResource(R.drawable.chevron_right_24px), contentDescription = null)
@@ -169,6 +170,17 @@ fun SettingsScreen(
                     colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
                 ) {
                     Text(stringResource(R.string.settings_dictionary))
+                }
+                SegmentedListItem(
+                    onClick = onShortcutsClick,
+                    shapes = ListItemDefaults.segmentedShapes(6, 7),
+                    supportingContent = { Text(stringResource(R.string.settings_shortcuts_desc)) },
+                    trailingContent = {
+                        Icon(painter = painterResource(R.drawable.chevron_right_24px), contentDescription = null)
+                    },
+                    colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
+                ) {
+                    Text(stringResource(R.string.settings_shortcuts))
                 }
             }
 

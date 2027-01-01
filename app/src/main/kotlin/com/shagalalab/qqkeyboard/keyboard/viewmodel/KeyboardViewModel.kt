@@ -3,12 +3,14 @@ package com.shagalalab.qqkeyboard.keyboard.viewmodel
 import android.content.Context
 import android.text.InputType
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.ExtractedTextRequest
 import android.view.inputmethod.InputConnection
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.shagalalab.qqkeyboard.keyboard.data.ShortcutRepository
 import com.shagalalab.qqkeyboard.keyboard.data.SuggestionRepository
 import com.shagalalab.qqkeyboard.keyboard.feedback.FeedbackManager
 import com.shagalalab.qqkeyboard.keyboard.model.KeyboardHeight
@@ -84,6 +86,13 @@ class KeyboardViewModel : ViewModel() {
     private var lastCommittedWord: String = ""
     private var lastCommittedChar: String = ""
 
+    private var shortcuts: Map<String, String> = emptyMap()
+
+    /** The shortcut expanded by the last key press, which backspace can still take back. */
+    private var lastExpansion: Expansion? = null
+
+    private data class Expansion(val typed: String, val inserted: String)
+
     companion object {
         private const val DOUBLE_TAP_DELAY_MS = 300L
         private const val SUGGESTION_DEBOUNCE_MS = 100L
@@ -115,6 +124,12 @@ class KeyboardViewModel : ViewModel() {
             keyBorderEnabled = prefs.keyBorderEnabled
             suggestionStripEnabled = prefs.suggestionStripEnabled
         }
+        // Loaded every time the keyboard opens, to pick up edits made in the settings.
+        viewModelScope.launch {
+            shortcuts = withContext(Dispatchers.IO) {
+                ShortcutRepository(context).shortcuts().associate { it.key to it.text }
+            }
+        }
     }
 
     fun setInputConnection(connection: InputConnection?) {
@@ -123,6 +138,7 @@ class KeyboardViewModel : ViewModel() {
             suggestions = emptyList()
             lastCommittedWord = ""
             lastCommittedChar = ""
+            lastExpansion = null
         }
     }
 
@@ -178,13 +194,15 @@ class KeyboardViewModel : ViewModel() {
     }
 
     fun onKeyPressed(key: String) {
+        val previousExpansion = lastExpansion
+        lastExpansion = null
         inputConnection?.let { ic ->
             when (key) {
                 "BACKSPACE" -> {
                     val selectedText = ic.getSelectedText(0)
                     if (selectedText != null && selectedText.isNotEmpty()) {
                         ic.commitText("", 1)
-                    } else {
+                    } else if (previousExpansion == null || !undoExpansion(ic, previousExpansion)) {
                         val textBefore = ic.getTextBeforeCursor(20, 0)?.toString()
                         val deleteLength = EmojiUtils.getGraphemeClusterLength(textBefore)
                         if (deleteLength > 0) {
@@ -225,6 +243,10 @@ class KeyboardViewModel : ViewModel() {
                 }
                 "SPACE" -> {
                     val committedWord = getCurrentWord()
+                    if (expandShortcut(ic, committedWord)) {
+                        feedbackManager?.playSpacebarFeedback()
+                        return
+                    }
                     learnCurrentWord(committedWord)
                     if ((preferences?.doubleSpacePeriodEnabled ?: true) && lastCommittedChar == " ") {
                         val contextBefore = ic.getTextBeforeCursor(30, 0)?.toString() ?: ""
@@ -322,6 +344,65 @@ class KeyboardViewModel : ViewModel() {
                 }
             }
         }
+    }
+
+    /** Replaces [typed] with the full text if it is a shortcut; returns whether it was. */
+    private fun expandShortcut(ic: InputConnection, typed: String): Boolean {
+        if (!isSuggestionsAllowed()) return false
+        val text = shortcuts[typed.kaaLowercase()] ?: return false
+        val expansion = Expansion(typed = "$typed ", inserted = "$text ")
+        ic.beginBatchEdit()
+        ic.deleteSurroundingText(typed.length, 0)
+        ic.commitText(expansion.inserted, 1)
+        ic.endBatchEdit()
+        lastExpansion = expansion
+        // Neither the shortcut nor its text says anything about which words follow each other.
+        lastCommittedWord = ""
+        lastCommittedChar = " "
+        updateShiftForCursor()
+        updateSuggestions()
+        return true
+    }
+
+    /**
+     * Puts back what was typed before [expansion], unless the text has changed since. The space
+     * stays, otherwise pressing it again would only expand the shortcut once more.
+     */
+    private fun undoExpansion(ic: InputConnection, expansion: Expansion): Boolean {
+        val length = expansion.inserted.length
+        if (ic.getTextBeforeCursor(length, 0)?.toString() != expansion.inserted) return false
+        ic.beginBatchEdit()
+        ic.deleteSurroundingText(length, 0)
+        ic.commitText(expansion.typed, 1)
+        ic.endBatchEdit()
+        return true
+    }
+
+    /** Moves the cursor by [steps] characters, to the left if negative. */
+    fun onCursorMove(steps: Int) {
+        val ic = inputConnection ?: return
+        val field = ic.getExtractedText(ExtractedTextRequest(), 0) ?: return
+        val text = field.text?.toString() ?: return
+        val start = minOf(field.selectionStart, field.selectionEnd)
+        val end = maxOf(field.selectionStart, field.selectionEnd)
+        if (start < 0 || end > text.length) return
+
+        val target = if (steps < 0) {
+            start - EmojiUtils.getCharactersLength(text.substring(0, start), steps)
+        } else {
+            end + EmojiUtils.getCharactersLength(text.substring(end), steps)
+        }
+        if (target == start && target == end) return
+        ic.setSelection(field.startOffset + target, field.startOffset + target)
+        feedbackManager?.playKeyPressVibration()
+
+        // What was typed last is no longer what precedes the cursor.
+        lastExpansion = null
+        lastCommittedWord = ""
+        lastCommittedChar = ""
+        suggestionJob?.cancel()
+        suggestions = emptyList()
+        updateShiftForCursor()
     }
 
     fun onSuggestionSelected(suggestion: String) {

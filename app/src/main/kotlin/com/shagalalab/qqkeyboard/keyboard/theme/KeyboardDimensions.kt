@@ -57,6 +57,12 @@ object KeyboardDimensions {
     // How far below the key the finger must travel to dismiss the picker without choosing.
     val bubbleCancelSlop = 24.dp
 
+    // --- Space Bar Swipe ---
+    // Wider than the system touch slop: a thumb rolling across the space bar while typing fast
+    // must still type a space.
+    val spaceSwipeStart = 20.dp
+    val spaceSwipeStep = 10.dp
+
     // --- Icons ---
     val actionIconSize = 24.dp
 
