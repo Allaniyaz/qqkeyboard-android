@@ -99,12 +99,9 @@ class KeyboardViewModel : ViewModel() {
     /**
      * True while the focused field holds something secret: a password, a PIN, or anything typed in
      * an incognito window.
-     *
-     * Deliberately not based on [isPasswordField], which is also true for web address fields: the
-     * platform uses the same value for "address" in text fields and "password" in number fields.
      */
     private val isPrivateField: Boolean
-        get() = !isSuggestionsAllowed() || keyboardState.layout == KeyboardLayout.NUMBER_PASSWORD
+        get() = isPasswordField || !isSuggestionsAllowed()
 
     /**
      * Copy time of a clip recorded while the keyboard was hidden. It counts as harmless only once
@@ -198,10 +195,15 @@ class KeyboardViewModel : ViewModel() {
         } else {
             val inputClass = info.inputType and InputType.TYPE_MASK_CLASS
             val inputVariation = info.inputType and InputType.TYPE_MASK_VARIATION
-            isPasswordField = inputVariation == InputType.TYPE_TEXT_VARIATION_PASSWORD ||
-                inputVariation == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD ||
-                inputVariation == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD ||
-                inputVariation == InputType.TYPE_NUMBER_VARIATION_PASSWORD
+            // A variation only has meaning within its class: the value for "password" in number
+            // fields is the one for "web address" in text fields.
+            isPasswordField = when (inputClass) {
+                InputType.TYPE_CLASS_TEXT -> inputVariation == InputType.TYPE_TEXT_VARIATION_PASSWORD ||
+                    inputVariation == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD ||
+                    inputVariation == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD
+                InputType.TYPE_CLASS_NUMBER -> inputVariation == InputType.TYPE_NUMBER_VARIATION_PASSWORD
+                else -> false
+            }
             bottomRowCommaKey = when (inputVariation) {
                 InputType.TYPE_TEXT_VARIATION_URI -> "/"
                 InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,
