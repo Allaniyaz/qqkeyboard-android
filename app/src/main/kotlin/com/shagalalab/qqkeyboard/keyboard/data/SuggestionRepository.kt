@@ -3,18 +3,25 @@ package com.shagalalab.qqkeyboard.keyboard.data
 import android.content.Context
 import com.shagalalab.qqkeyboard.keyboard.data.db.SeedDictionary
 import com.shagalalab.qqkeyboard.keyboard.data.db.UserDictionary
+import com.shagalalab.qqkeyboard.keyboard.utils.DiacriticRestorer
 import com.shagalalab.qqkeyboard.keyboard.utils.FuzzyMatcher
 import com.shagalalab.qqkeyboard.keyboard.utils.KeyPoint
+import com.shagalalab.qqkeyboard.keyboard.utils.SpellingIndex
 import com.shagalalab.qqkeyboard.keyboard.utils.SwipeLexicon
 import com.shagalalab.qqkeyboard.keyboard.utils.SwipeRecognizer
+import com.shagalalab.qqkeyboard.keyboard.utils.WordEnding
 import com.shagalalab.qqkeyboard.keyboard.utils.kaaLowercase
+import com.shagalalab.qqkeyboard.keyboard.utils.plainLetters
 
 class SuggestionRepository(context: Context) {
 
     private val seed = SeedDictionary(context)
     private val user = UserDictionary.getInstance(context)
 
+    private val seedWords = mutableMapOf<String, List<Pair<String, Int>>>()
     private val swipeLexicons = mutableMapOf<String, SwipeLexicon>()
+    private val spellingIndexes = mutableMapOf<String, SpellingIndex>()
+    private val endings = mutableMapOf<String, List<WordEnding>>()
 
     // Blocking — call from IO dispatcher
     fun getSuggestions(prefix: String, script: String, limit: Int = 5): List<String> {
@@ -68,7 +75,35 @@ class SuggestionRepository(context: Context) {
 
     @Synchronized
     private fun swipeLexicon(script: String): SwipeLexicon =
-        swipeLexicons.getOrPut(script) { SwipeLexicon(seed.words(script)) }
+        swipeLexicons.getOrPut(script) { SwipeLexicon(seedWords(script)) }
+
+    @Synchronized
+    private fun seedWords(script: String): List<Pair<String, Int>> = seedWords.getOrPut(script) { seed.words(script) }
+
+    /** Restores special letters by the dictionary of [script] and the user's own words as they are now. */
+    // Blocking — call from IO dispatcher
+    @Synchronized
+    fun diacriticRestorer(script: String): DiacriticRestorer {
+        // A learned word without special letters may have been typed that way out of convenience.
+        // One that the user has added is meant as it is.
+        val added = user.words("").filter { it.manual && it.script == script }.mapTo(mutableSetOf()) { it.word }
+        val userWords = user.scoredWords(script)
+            .filter { (word, _) -> word in added || word != word.plainLetters() }
+            .map { (word, score) -> word to score * 2 }
+        return DiacriticRestorer(
+            indexes = listOf(
+                spellingIndexes.getOrPut(script) { SpellingIndex(seedWords(script)) },
+                SpellingIndex(userWords),
+            ),
+            endings = endings.getOrPut(script) { seed.endings(script) },
+        )
+    }
+
+    /** Makes [word] one of the user's own, whose letters are left alone. */
+    // Blocking — call from IO dispatcher
+    fun keepSpelling(word: String, script: String) {
+        user.addWord(word.kaaLowercase(), script)
+    }
 
     /** The words most likely meant by sliding a finger along [path] over the letter [keys]. */
     // Blocking — call from IO dispatcher

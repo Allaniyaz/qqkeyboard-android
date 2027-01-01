@@ -24,9 +24,11 @@ import com.shagalalab.qqkeyboard.keyboard.model.ShiftState
 import com.shagalalab.qqkeyboard.keyboard.model.TopRowMode
 import com.shagalalab.qqkeyboard.keyboard.preferences.KeyboardPreferences
 import com.shagalalab.qqkeyboard.keyboard.theme.KeyboardThemes
+import com.shagalalab.qqkeyboard.keyboard.utils.DiacriticRestorer
 import com.shagalalab.qqkeyboard.keyboard.utils.EmojiUtils
 import com.shagalalab.qqkeyboard.keyboard.utils.KeyPoint
 import com.shagalalab.qqkeyboard.keyboard.utils.WORD_SPLIT_REGEX
+import com.shagalalab.qqkeyboard.keyboard.utils.detectScript
 import com.shagalalab.qqkeyboard.keyboard.utils.kaaLowercase
 import com.shagalalab.qqkeyboard.keyboard.utils.kaaUppercase
 import com.shagalalab.qqkeyboard.keyboard.utils.withShift
@@ -73,6 +75,7 @@ class KeyboardViewModel : ViewModel() {
 
     private var swipeTypingEnabled by mutableStateOf(true)
     private var keyPreviewEnabled by mutableStateOf(true)
+    private var restoreDiacriticsEnabled = true
 
     var isPasswordField by mutableStateOf(false)
         private set
@@ -140,10 +143,18 @@ class KeyboardViewModel : ViewModel() {
 
     private var shortcuts: Map<String, String> = emptyMap()
 
-    /** The shortcut expanded by the last key press, which backspace can still take back. */
-    private var lastExpansion: Expansion? = null
+    /** What the last key press put in place of the text before it, which backspace can still take back. */
+    private var lastReplacement: Replacement? = null
 
-    private data class Expansion(val typed: String, val inserted: String)
+    /**
+     * @property respelledWord the word as it was typed, if only its special letters were restored
+     */
+    private data class Replacement(val typed: String, val inserted: String, val respelledWord: String? = null)
+
+    private var diacriticRestorers: Map<String, DiacriticRestorer> = emptyMap()
+
+    /** The respelling that backspace has just taken back. Typing on means that the word was right. */
+    private var undoneRespelling: Replacement? = null
 
     private var swipeJob: Job? = null
 
@@ -166,12 +177,24 @@ class KeyboardViewModel : ViewModel() {
         private const val DOUBLE_TAP_DELAY_MS = 300L
         private const val SUGGESTION_DEBOUNCE_MS = 100L
         private const val SENTENCE_CONTEXT_LENGTH = 50
+        private const val WORD_CONTEXT_LENGTH = 100
+
+        /**
+         * A word that a space would finish, and the punctuation after it. What comes before tells
+         * words from parts of addresses such as "user@site.uz"; "5-" is for numbers with an ending.
+         */
+        private val FINISHED_WORD = Regex("""(?:^|[\s(\["«„“—–]|\d-)(\p{L}+(?:-\p{L}+)*)([.,!?;:…)\]»”"]*)$""")
         private val PUNCTUATION_BEFORE_SPACE = setOf(",", ".", "?", "!", "…", ";", ":", "»", "”", ")")
         private val PUNCTUATION_AUTO_SPACE = PUNCTUATION_BEFORE_SPACE + setOf("—")
         private val SPECIAL_LAYOUTS = setOf(
             KeyboardLayout.NUMBER_PAD,
             KeyboardLayout.NUMBER_PASSWORD,
             KeyboardLayout.PHONE
+        )
+        private val ADDRESS_VARIATIONS = setOf(
+            InputType.TYPE_TEXT_VARIATION_URI,
+            InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,
+            InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS
         )
         private val DEFAULT_SUGGESTIONS_LATIN = listOf("men", "sálem", "sen")
         private val DEFAULT_SUGGESTIONS_CYRILLIC = listOf("мен", "сәлем", "сен")
@@ -189,7 +212,7 @@ class KeyboardViewModel : ViewModel() {
             viewModelScope.launch(Dispatchers.IO) {
                 repository = SuggestionRepository(context.applicationContext)
                 // On the main thread the startup layout is known: it is set below.
-                withContext(Dispatchers.Main) { prepareForSwiping() }
+                withContext(Dispatchers.Main) { prepareDictionary() }
                 // Purging here clears whatever expired while the keyboard was closed, so every
                 // later read is already free of stale clips.
                 clipboardRepository = ClipboardRepository(context.applicationContext).also { it.purge() }
@@ -205,6 +228,7 @@ class KeyboardViewModel : ViewModel() {
             keyPreviewEnabled = prefs.keyPreviewEnabled
             suggestionStripEnabled = prefs.suggestionStripEnabled
             swipeTypingEnabled = prefs.swipeTypingEnabled
+            restoreDiacriticsEnabled = prefs.restoreDiacriticsEnabled
         }
         // Loaded every time the keyboard opens, to pick up edits made in the settings.
         viewModelScope.launch {
@@ -212,6 +236,7 @@ class KeyboardViewModel : ViewModel() {
                 ShortcutRepository(context).shortcuts().associate { it.key to it.text }
             }
         }
+        prepareDictionary()
     }
 
     fun setInputConnection(connection: InputConnection?) {
@@ -221,7 +246,8 @@ class KeyboardViewModel : ViewModel() {
             suggestions = emptyList()
             lastCommittedWord = ""
             lastCommittedChar = ""
-            lastExpansion = null
+            lastReplacement = null
+            undoneRespelling = null
         }
     }
 
@@ -277,9 +303,14 @@ class KeyboardViewModel : ViewModel() {
     }
 
     fun onKeyPressed(key: String) {
-        val previousExpansion = lastExpansion
-        lastExpansion = null
+        val previousReplacement = lastReplacement
+        lastReplacement = null
+        val undone = undoneRespelling
+        undoneRespelling = null
         inputConnection?.let { ic ->
+            if (undone?.respelledWord != null && key != "BACKSPACE" && ic.isPrecededBy(undone.typed)) {
+                keepSpelling(undone.respelledWord)
+            }
             when (key) {
                 "BACKSPACE" -> {
                     val swipe = lastSwipe
@@ -290,7 +321,7 @@ class KeyboardViewModel : ViewModel() {
                     } else if (swipe != null && ic.isPrecededBy(swipe.spaceBefore + swipe.inserted)) {
                         ic.deleteSurroundingText(swipe.spaceBefore.length + swipe.inserted.length, 0)
                         lastCommittedWord = swipe.previousWord
-                    } else if (previousExpansion == null || !undoExpansion(ic, previousExpansion)) {
+                    } else if (previousReplacement == null || !undoReplacement(ic, previousReplacement)) {
                         val textBefore = ic.getTextBeforeCursor(20, 0)?.toString()
                         val deleteLength = EmojiUtils.getGraphemeClusterLength(textBefore)
                         if (deleteLength > 0) {
@@ -338,13 +369,16 @@ class KeyboardViewModel : ViewModel() {
                         updateSuggestions()
                         return
                     }
-                    val committedWord = getCurrentWord()
-                    if (expandShortcut(ic, committedWord)) {
+                    if (expandShortcut(ic, getCurrentWord())) {
                         feedbackManager?.playSpacebarFeedback()
                         return
                     }
+                    lastReplacement = restoreDiacritics(ic, ending = " ")
+                    val committedWord = getCurrentWord()
                     learnCurrentWord(committedWord)
-                    if ((preferences?.doubleSpacePeriodEnabled ?: true) && lastCommittedChar == " ") {
+                    if ((preferences?.doubleSpacePeriodEnabled ?: true) && lastCommittedChar == " " &&
+                        lastReplacement == null
+                    ) {
                         val contextBefore = ic.getTextBeforeCursor(30, 0)?.toString() ?: ""
                         when {
                             PERIOD_SPACE_PATTERN.containsMatchIn(contextBefore) ||
@@ -389,7 +423,7 @@ class KeyboardViewModel : ViewModel() {
                 }
                 "LAYOUT_SWITCH" -> {
                     switchLanguage()
-                    prepareForSwiping()
+                    prepareDictionary()
                     feedbackManager?.playKeyPressFeedback()
                     updateSuggestions()
                 }
@@ -399,7 +433,7 @@ class KeyboardViewModel : ViewModel() {
                 }
                 "ABC" -> {
                     switchToLastLanguage()
-                    prepareForSwiping()
+                    prepareDictionary()
                     feedbackManager?.playKeyPressFeedback()
                     updateSuggestions()
                 }
@@ -421,6 +455,10 @@ class KeyboardViewModel : ViewModel() {
                         textToCommit in PUNCTUATION_BEFORE_SPACE && lastCommittedChar == " "
                     val addSpace = (preferences?.autoSpaceAfterPunctuation ?: false) &&
                         textToCommit in PUNCTUATION_AUTO_SPACE
+                    // With a space right before, the word has been through this already.
+                    if (addSpace && !removeSpace) {
+                        lastReplacement = restoreDiacritics(ic, ending = "$textToCommit ")
+                    }
                     if (removeSpace || addSpace) {
                         ic.beginBatchEdit()
                         if (removeSpace) ic.deleteSurroundingText(1, 0)
@@ -449,12 +487,12 @@ class KeyboardViewModel : ViewModel() {
     private fun expandShortcut(ic: InputConnection, typed: String): Boolean {
         if (!isSuggestionsAllowed()) return false
         val text = shortcuts[typed.kaaLowercase()] ?: return false
-        val expansion = Expansion(typed = "$typed ", inserted = "$text ")
+        val expansion = Replacement(typed = "$typed ", inserted = "$text ")
         ic.beginBatchEdit()
         ic.deleteSurroundingText(typed.length, 0)
         ic.commitText(expansion.inserted, 1)
         ic.endBatchEdit()
-        lastExpansion = expansion
+        lastReplacement = expansion
         // Neither the shortcut nor its text says anything about which words follow each other.
         lastCommittedWord = ""
         lastCommittedChar = " "
@@ -464,17 +502,60 @@ class KeyboardViewModel : ViewModel() {
     }
 
     /**
-     * Puts back what was typed before [expansion], unless the text has changed since. The space
-     * stays, otherwise pressing it again would only expand the shortcut once more.
+     * Restores the special letters of the word before the cursor, which [ending] is about to
+     * finish. Returns what backspace has to take back once [ending] is there, or null if the word
+     * was left as it is.
      */
-    private fun undoExpansion(ic: InputConnection, expansion: Expansion): Boolean {
-        val length = expansion.inserted.length
-        if (!ic.isPrecededBy(expansion.inserted)) return false
+    private fun restoreDiacritics(ic: InputConnection, ending: String): Replacement? {
+        if (!isCorrectionAllowed()) return null
+        // A selection is about to be replaced, and a space inside a word does not finish it.
+        if (!ic.getSelectedText(0).isNullOrEmpty()) return null
+        if (ic.getTextAfterCursor(1, 0)?.firstOrNull()?.isLetterOrDigit() == true) return null
+        val textBefore = ic.getTextBeforeCursor(WORD_CONTEXT_LENGTH, 0) ?: return null
+        val (word, punctuation) = FINISHED_WORD.find(textBefore)?.destructured ?: return null
+        val restored = diacriticRestorers[word.detectScript()]?.restore(word) ?: return null
+
+        ic.beginBatchEdit()
+        ic.deleteSurroundingText(word.length + punctuation.length, 0)
+        ic.commitText(restored + punctuation, 1)
+        ic.endBatchEdit()
+        return Replacement(
+            typed = word + punctuation + ending,
+            inserted = restored + punctuation + ending,
+            respelledWord = word,
+        )
+    }
+
+    /**
+     * Puts back what was typed before [replacement], unless the text has changed since. The space
+     * stays, otherwise pressing it again would only make the same replacement once more.
+     */
+    private fun undoReplacement(ic: InputConnection, replacement: Replacement): Boolean {
+        val length = replacement.inserted.length
+        if (!ic.isPrecededBy(replacement.inserted)) return false
         ic.beginBatchEdit()
         ic.deleteSurroundingText(length, 0)
-        ic.commitText(expansion.typed, 1)
+        ic.commitText(replacement.typed, 1)
         ic.endBatchEdit()
+        if (replacement.respelledWord != null) {
+            undoneRespelling = replacement
+            lastCommittedWord = replacement.respelledWord
+        }
         return true
+    }
+
+    /** Adds [word] to the user's own words, so that its letters are not changed again. */
+    private fun keepSpelling(word: String) {
+        val script = word.detectScript() ?: return
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { repository?.keepSpelling(word, script) }
+            loadDiacriticRestorer(script)
+        }
+    }
+
+    private suspend fun loadDiacriticRestorer(script: String) {
+        val restorer = withContext(Dispatchers.IO) { repository?.diacriticRestorer(script) } ?: return
+        diacriticRestorers += script to restorer
     }
 
     /** Moves the cursor by [steps] characters, to the left if negative. */
@@ -497,7 +578,8 @@ class KeyboardViewModel : ViewModel() {
 
         // What was typed last is no longer what precedes the cursor.
         acceptSwipe()
-        lastExpansion = null
+        lastReplacement = null
+        undoneRespelling = null
         lastCommittedWord = ""
         lastCommittedChar = ""
         suggestionJob?.cancel()
@@ -536,8 +618,10 @@ class KeyboardViewModel : ViewModel() {
         }
     }
 
-    private fun prepareForSwiping() {
+    /** Reads what the first swipe or space would otherwise have to wait for. */
+    private fun prepareDictionary() {
         val script = currentScript() ?: return
+        if (restoreDiacriticsEnabled) viewModelScope.launch { loadDiacriticRestorer(script) }
         if (canSwipe) viewModelScope.launch(Dispatchers.IO) { repository?.prepareForSwiping(script) }
     }
 
@@ -558,7 +642,7 @@ class KeyboardViewModel : ViewModel() {
 
     private fun typeSwipedWord(ic: InputConnection, words: List<String>, script: String) {
         acceptSwipe()
-        lastExpansion = null
+        lastReplacement = null
 
         // A word swiped right after another one, or after punctuation, needs a space in between.
         val charBefore = ic.getTextBeforeCursor(1, 0)?.lastOrNull()
@@ -766,6 +850,15 @@ class KeyboardViewModel : ViewModel() {
         val inputType = editorInfo?.inputType ?: return true
         return inputType and InputType.TYPE_MASK_CLASS != InputType.TYPE_CLASS_TEXT ||
             inputType and InputType.TYPE_MASK_VARIATION != InputType.TYPE_TEXT_VARIATION_URI
+    }
+
+    /** Whether typed text may be changed. Addresses, user names and the like are meant to the letter. */
+    private fun isCorrectionAllowed(): Boolean {
+        if (!restoreDiacriticsEnabled || !isSuggestionsAllowed()) return false
+        val inputType = editorInfo?.inputType ?: return false
+        return inputType and InputType.TYPE_MASK_CLASS == InputType.TYPE_CLASS_TEXT &&
+            inputType and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS == 0 &&
+            inputType and InputType.TYPE_MASK_VARIATION !in ADDRESS_VARIATIONS
     }
 
     private fun shiftStateForWord(word: String): ShiftState {

@@ -238,6 +238,7 @@ def write_db(
     output_path: Path,
     min_freq: int,
     min_bigram_freq: int,
+    ending_counts: Counter = Counter(),
 ) -> None:
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
@@ -284,6 +285,22 @@ def write_db(
         bigram_rows,
     )
 
+    # Endings that follow other words of the dictionary, split by whether the last vowel before
+    # them is a back one (1) or a front one (0), which decides between forms like "dıń" and "diń".
+    cur.execute("""
+        CREATE TABLE endings (
+            ending     TEXT,
+            after_back INTEGER,
+            script     TEXT,
+            frequency  INTEGER DEFAULT 1,
+            PRIMARY KEY (script, after_back, ending)
+        ) WITHOUT ROWID
+    """)
+    cur.executemany(
+        'INSERT INTO endings (ending, after_back, script, frequency) VALUES (?, ?, ?, ?)',
+        [(*key, freq) for key, freq in ending_counts.items()],
+    )
+
     conn.commit()
     conn.close()
 
@@ -294,6 +311,7 @@ def write_db(
     print(f"\nWrote {len(word_rows)} words and {len(bigram_rows)} bigrams to {output_path}")
     print(f"  Words   — Latin: {latin_words}, Cyrillic: {cyrillic_words}")
     print(f"  Bigrams — Latin: {latin_bigrams}, Cyrillic: {cyrillic_bigrams}")
+    print(f"  Endings — {len(ending_counts)}")
 
 
 # ---------------------------------------------------------------------------

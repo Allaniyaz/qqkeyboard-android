@@ -2,6 +2,7 @@ package com.shagalalab.qqkeyboard.keyboard.data.db
 
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
+import com.shagalalab.qqkeyboard.keyboard.utils.WordEnding
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -50,6 +51,25 @@ class SeedDictionary(context: Context) {
             while (cursor.moveToNext()) {
                 result.add(cursor.getString(0) to cursor.getInt(1))
             }
+        }
+        return result
+    }
+
+    /** What words in [script] end in when they are inflected. */
+    fun endings(script: String): List<WordEnding> {
+        val database = db ?: return emptyList()
+        val result = mutableListOf<WordEnding>()
+        try {
+            database.rawQuery(
+                "SELECT ending, after_back, frequency FROM endings WHERE script = ?",
+                arrayOf(script)
+            ).use { cursor ->
+                while (cursor.moveToNext()) {
+                    result.add(WordEnding(cursor.getString(0), cursor.getInt(1) == 1, cursor.getInt(2)))
+                }
+            }
+        } catch (_: Exception) {
+            // endings table absent in older seed.db — degrade gracefully
         }
         return result
     }

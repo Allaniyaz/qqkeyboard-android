@@ -135,6 +135,10 @@ class KeyboardPreferences(context: Context) {
         get() = prefs.getBoolean(KEY_SWIPE_TYPING, true)
         set(value) { prefs.edit { putBoolean(KEY_SWIPE_TYPING, value) } }
 
+    var restoreDiacriticsEnabled: Boolean
+        get() = prefs.getBoolean(KEY_RESTORE_DIACRITICS, true)
+        set(value) { prefs.edit { putBoolean(KEY_RESTORE_DIACRITICS, value) } }
+
     /** When the clip most recently added to the clipboard history was copied. */
     var lastCapturedClipTime: Long
         get() = prefs.getLong(KEY_LAST_CAPTURED_CLIP_TIME, 0L)
@@ -243,6 +247,7 @@ class KeyboardPreferences(context: Context) {
         private const val KEY_KEY_PREVIEW = "key_preview_enabled"
         private const val KEY_SUGGESTION_STRIP = "suggestion_strip_enabled"
         private const val KEY_SWIPE_TYPING = "swipe_typing_enabled"
+        private const val KEY_RESTORE_DIACRITICS = "restore_diacritics_enabled"
         private const val KEY_LAST_CAPTURED_CLIP_TIME = "last_captured_clip_time"
         private const val KEY_VIBRATION_STRENGTH = "vibration_strength"
         private const val KEY_SOUND_VOLUME = "sound_volume"

@@ -42,6 +42,18 @@ TO_PLAIN_LETTERS = str.maketrans('әғқңөүўҳ', 'агкноуух')
 MISPRINT_RATIO = 5
 NOT_MISPRINTS = {'жана', 'пас', 'шок'}
 
+# The keyboard uses endings to restore the special letters in inflected words that are not in the
+# dictionary. An ending has to be seen after this many different words.
+MIN_ENDING_WORDS = 8
+MIN_STEM_LENGTH = 3
+MAX_ENDING_LENGTH = 9
+MAX_COUNT_PER_WORD = 5  # so that a few very common words do not decide which endings are common
+BACK_VOWELS = 'аоуыюяaouı'
+FRONT_VOWELS = 'әеиөүэáeióú'
+# Turns a stem into the name of an action. Those are in the word list, and it makes Russian words
+# ending in "у" look like Karakalpak ones.
+NOT_ENDINGS = {'ў'}
+
 CYRILLIC_TO_LATIN = {
     'а': 'a', 'ә': 'á', 'б': 'b', 'в': 'v', 'г': 'g', 'ғ': 'ǵ', 'д': 'd', 'е': 'e', 'ё': 'yo',
     'ж': 'j', 'з': 'z', 'и': 'i', 'й': 'y', 'к': 'k', 'қ': 'q', 'л': 'l', 'м': 'm', 'н': 'n',
@@ -180,6 +192,23 @@ def find_misprints(counts: Counter, listed: set[str], trusted: set[str], russian
     return misprints
 
 
+def follows_back_vowel(stem: str) -> bool:
+    return next((vowel in BACK_VOWELS for vowel in reversed(stem) if vowel in BACK_VOWELS + FRONT_VOWELS), True)
+
+
+def count_endings(text_counts: Counter, dictionary: set[str]) -> Counter:
+    """Counts what follows words of the [dictionary] inside the words of the text."""
+    words: Counter = Counter()
+    uses: Counter = Counter()
+    for word, count in text_counts.items():
+        for i in range(max(MIN_STEM_LENGTH, len(word) - MAX_ENDING_LENGTH), len(word)):
+            if word[:i] in dictionary and word[i:] not in NOT_ENDINGS:
+                key = (word[i:], follows_back_vowel(word[:i]))
+                words[key] += 1
+                uses[key] += min(count, MAX_COUNT_PER_WORD)
+    return Counter({key: uses[key] for key, count in words.items() if count >= MIN_ENDING_WORDS})
+
+
 def split_segments(text: str) -> list[list[str]]:
     text = re.sub(f'=[{LETTERS}]+', '.', text)  # endings quoted on their own: "=дан, =ден"
     return [TOKEN.findall(segment) for segment in SEGMENT_BREAK.split(text)]
@@ -242,7 +271,16 @@ def main():
         pair_weights[(word, next_word, 'cyrillic')] = weight(count)
         pair_weights[(to_latin(word), to_latin(next_word), 'latin')] = weight(count)
 
-    write_db(word_weights, pair_weights, args.output, min_freq=1, min_bigram_freq=1)
+    ending_weights: Counter = Counter()
+    for script, convert in (('cyrillic', str), ('latin', to_latin)):
+        text_counts: Counter = Counter()
+        for words_in_segment in segments:
+            text_counts.update(convert(word) for word in words_in_segment)
+        dictionary = {word for word, word_script in word_weights if word_script == script}
+        for (ending, after_back), count in sorted(count_endings(text_counts, dictionary).items()):
+            ending_weights[(ending, after_back, script)] = weight(count)
+
+    write_db(word_weights, pair_weights, args.output, min_freq=1, min_bigram_freq=1, ending_counts=ending_weights)
 
 
 if __name__ == '__main__':

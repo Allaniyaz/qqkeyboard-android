@@ -183,8 +183,8 @@ class SwipeRecognizer(private val keys: Map<Char, KeyPoint>) {
     }
 }
 
-/** The letter this one derives from, whose key a swipe may use in its place. */
-private fun Char.plainLetter(): Char = when (this) {
+/** The letter this one derives from, which people type or swipe through in its place. */
+fun Char.plainLetter(): Char = when (this) {
     'á' -> 'a'
     'ǵ' -> 'g'
     'ı' -> 'i'
@@ -203,3 +203,5 @@ private fun Char.plainLetter(): Char = when (this) {
     'ъ' -> 'ь'
     else -> this
 }
+
+fun String.plainLetters(): String = if (all { it.plainLetter() == it }) this else map { it.plainLetter() }.joinToString("")
